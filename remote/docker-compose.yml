@@ -1,19 +1,9 @@
-# Runtime stack on the droplet (/opt/standup-mr). Published only on
-# localhost:3007; the shared Caddy in /opt/proxy terminates TLS behind
-# Cloudflare and reverse-proxies standup.ilkerbalcilar.com to it. The image is
-# pulled from GHCR by the deploy workflow.
 services:
     app:
-        # The deploy job sets IMAGE_TAG to the commit SHA it releases; :latest moves
-        # only after a healthy deploy, so the fallback is the last good release.
         image: ghcr.io/jubstaaa/standup-mr-remote:${IMAGE_TAG:-latest}
         container_name: standup-mr
         restart: unless-stopped
-        # One Bun process, an embedded SQLite and no build output: idles well
-        # under 100MB. The cap keeps a request spike from crowding the box.
         mem_limit: 192m
-        # Internet-facing on a shared box: nothing in the image needs to write
-        # outside /data, gain privileges or hold capabilities.
         read_only: true
         tmpfs:
             - /tmp
@@ -22,8 +12,6 @@ services:
         security_opt:
             - no-new-privileges:true
         pids_limit: 128
-        # Reports only (Docker won't restart on unhealthy). Bun does the probe
-        # because the Debian runtime image has no wget/curl.
         healthcheck:
             test:
                 [
@@ -36,16 +24,9 @@ services:
             timeout: 5s
             retries: 3
             start_period: 20s
-            # Probe quickly while starting so a deploy's `compose up --wait` returns as
-            # soon as the app answers instead of after the first 30s interval.
             start_interval: 2s
-        # ENCRYPTION_KEY, PUBLIC_URL, GITHUB_*, GITLAB_*, BLOCKED_ADDRESSES.
-        # Losing ENCRYPTION_KEY makes every stored token unreadable — back it up
-        # outside the droplet.
         env_file: .env
         ports:
             - '127.0.0.1:3007:3000'
-        # The host path defaults to the droplet's; CI points it at a temp
-        # directory to boot the candidate image with this same file.
         volumes:
             - ${DATA_DIR:-/opt/standup-mr/data}:/data
