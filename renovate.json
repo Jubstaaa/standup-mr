@@ -1,0 +1,26 @@
+{
+    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+    "extends": [
+        "github>Jubstaaa/configs",
+        "github>Jubstaaa/configs:cooldown"
+    ],
+    "packageRules": [
+        {
+            "matchPackageNames": [
+                "eslint",
+                "@eslint/**"
+            ],
+            "groupName": "eslint"
+        },
+        {
+            "matchPackageNames": [
+                "typescript",
+                "@typescript/typescript6"
+            ],
+            "matchUpdateTypes": [
+                "major"
+            ],
+            "enabled": false
+        }
+    ]
+}
