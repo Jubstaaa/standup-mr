@@ -1,16 +1,16 @@
 # standup-mr
 
-[![standup-mr MCP server](https://glama.ai/mcp/servers/Jubstaaa/standup-mr/badges/score.svg)](https://glama.ai/mcp/servers/Jubstaaa/standup-mr)
-[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/jubstaaa/standup-mr)
-[![smithery badge](https://smithery.ai/badge/ilkerbalcilartr/standup-mr)](https://smithery.ai/servers/ilkerbalcilartr/standup-mr)
-[![mcprush grade](https://mcprush.com/badge/standup-mr-mcp/score.svg)](https://mcprush.com/jubstaaa/standup-mr-mcp)
-
 Standup notes from **merge request state**, not commit logs.
 
 Most standup tools read your local `git log`. That answers "what did I type",
 which is not what anyone asks in a standup. This one reads GitLab or GitHub:
 what is ready to merge, what is blocked, what is waiting on you — and when a
 pipeline is red, it opens the job log and tells you **why**.
+
+[![standup-mr MCP server](https://glama.ai/mcp/servers/Jubstaaa/standup-mr/badges/score.svg)](https://glama.ai/mcp/servers/Jubstaaa/standup-mr)
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/jubstaaa/standup-mr)
+[![smithery badge](https://smithery.ai/badge/ilkerbalcilartr/standup-mr)](https://smithery.ai/servers/ilkerbalcilartr/standup-mr)
+[![mcprush grade](https://mcprush.com/badge/standup-mr-mcp/score.svg)](https://mcprush.com/jubstaaa/standup-mr-mcp)
 
 ![standup-mr reading a GitLab project: ready, blocked, draft, and the error line from a failed job](assets/demo.gif)
 
@@ -24,7 +24,12 @@ pipeline is red, it opens the job log and tells you **why**.
 | Failed pipeline                               | ✗                | error lines from the job trace or the Actions job log |
 | Self-hosted (GitLab CE/EE, GitHub Enterprise) | varies           | first class                                           |
 
-## Use
+## Usage
+
+Node 22 or newer. The CLI core (`fetch`, `post`, `instructions`) loads one
+runtime dependency, `p-map`. The MCP server (`mcp` command) also loads
+`@modelcontextprotocol/sdk` and `zod`. All three are installed with the
+package.
 
 ```bash
 npx standup-mr fetch                            # JSON, provider auto-detected
@@ -321,13 +326,6 @@ pipe `standup fetch` into anything, or import the package, read
 
 Claude Code plugin users should run `/plugin marketplace update standup-mr` —
 the `standup` skill changed along with the report shape.
-
-## Requirements
-
-Node 22 or newer. The CLI core (`fetch`, `post`, `instructions`) loads one
-runtime dependency, `p-map`. The MCP server (`mcp` command) also loads
-`@modelcontextprotocol/sdk` and `zod`. All three are installed with the
-package.
 
 ## License
 
