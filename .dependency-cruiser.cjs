@@ -1,13 +1,8 @@
 const TEST_ONLY = '[.](?:test|fixtures|cases)[.]ts$'
 
 module.exports = {
+    extends: '@jubstaa/config/dependency-cruiser',
     forbidden: [
-        {
-            from: {},
-            name: 'no-circular',
-            severity: 'error',
-            to: { circular: true },
-        },
         {
             from: { orphan: true, pathNot: ['[.]d[.]ts$'] },
             name: 'no-orphans',
@@ -58,33 +53,6 @@ module.exports = {
             severity: 'error',
             to: { path: TEST_ONLY },
         },
-        {
-            from: {},
-            name: 'no-non-package-json',
-            severity: 'error',
-            to: { dependencyTypes: ['npm-no-pkg', 'npm-unknown'] },
-        },
-        {
-            from: {},
-            name: 'not-to-unresolvable',
-            severity: 'error',
-            to: { couldNotResolve: true },
-        },
-        {
-            from: {},
-            name: 'not-to-deprecated',
-            severity: 'error',
-            to: { dependencyTypes: ['deprecated'] },
-        },
-        {
-            from: {},
-            name: 'no-duplicate-dep-types',
-            severity: 'error',
-            to: {
-                dependencyTypesNot: ['type-only'],
-                moreThanOneDependencyType: true,
-            },
-        },
     ],
     options: {
         builtInModules: {
@@ -92,7 +60,6 @@ module.exports = {
         },
 
         combinedDependencies: true,
-        doNotFollow: { path: ['node_modules'] },
         enhancedResolveOptions: {
             conditionNames: ['import', 'require', 'node', 'default', 'types'],
             exportsFields: ['exports'],
@@ -100,7 +67,5 @@ module.exports = {
             mainFields: ['module', 'main', 'types', 'typings'],
         },
         skipAnalysisNotInRules: true,
-        tsConfig: { fileName: 'tsconfig.json' },
-        tsPreCompilationDeps: true,
     },
 }
