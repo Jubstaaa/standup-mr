@@ -33,9 +33,6 @@ env:
     IMAGE: ghcr.io/jubstaaa/standup-mr-remote
 
 jobs:
-    # Builds, smoke-tests and pushes the release image. The check job is not
-    # re-run: the ruleset only merges up-to-date branches whose check passed.
-    # A rollback skips this entirely: that SHA's image already exists.
     ci:
         if: ${{ !inputs.image_tag }}
         uses: ./.github/workflows/ci.yml
@@ -48,13 +45,9 @@ jobs:
     deploy:
         needs: ci
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.image_tag || needs.ci.result == 'success') }}
-        # The production environment only admits main, so its branch policy
-        # holds even if this condition is ever loosened. The DO_* deploy
-        # secrets are repository secrets, not environment ones.
         environment: production
         runs-on: ubuntu-latest
         timeout-minutes: 15
-        # Never cancel a deploy halfway through `compose up`.
         concurrency:
             group: production-deploy
             cancel-in-progress: false
@@ -75,13 +68,11 @@ jobs:
                       exit 1
                   fi
                   docker buildx imagetools inspect "$IMAGE:$IMAGE_TAG" > /dev/null
-            # The compose file comes from the repository, so the server never drifts from git.
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
                   sparse-checkout: remote/docker-compose.yml
                   sparse-checkout-cone-mode: false
-            # For promoting :latest once the release is healthy.
             - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
               with:
                   registry: ghcr.io
@@ -93,16 +84,8 @@ jobs:
                   user: ${{ secrets.DO_USER }}
                   key: ${{ secrets.DO_SSH_KEY }}
                   known-hosts: ${{ secrets.DO_KNOWN_HOSTS }}
-            # Docker creates a missing bind-mount source as root, which the image's
-            # non-root bun user (uid 1000) cannot write the database into.
             - name: Prepare the data directory
               run: ssh droplet 'mkdir -p /opt/standup-mr/data && chown 1000:1000 /opt/standup-mr/data'
-            # Health-gated `compose up` with automatic rollback. The database is
-            # snapshotted (SQLite online backup, integrity-checked) before the new
-            # tag starts and applies its schema migrations; an automatic rollback
-            # puts that snapshot back before the previous tag starts, so the old
-            # code never runs on a schema it does not know. /health reads the
-            # database, so a release that cannot read its data is rolled back.
             - uses: Jubstaaa/deploy-actions/compose@233419e4b4936a17bf710cb7038f7dbc23a8a5f5 # v1.4.0
               with:
                   app-dir: /opt/standup-mr
@@ -114,8 +97,6 @@ jobs:
                   sqlite-snapshot: /opt/standup-mr/data/standup.db
                   restore-snapshot: ${{ env.RESTORE_SNAPSHOT }}
 
-    # A run dispatched by the Dependabot auto-merge belongs to github-actions[bot],
-    # so GitHub's own failure e-mail reaches nobody; an issue does.
     alert:
         needs: [ci, deploy]
         if: ${{ failure() && github.ref == 'refs/heads/main' }}
@@ -131,12 +112,9 @@ jobs:
                   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
                   TITLE: Production deploy failed
                   LABEL: deploy-failure
-              # Anyone can open an issue with this title on a public repo, so
-              # only an issue this workflow opened, with its label, is reused.
               run: |
                   body="Run: $RUN_URL (commit $GITHUB_SHA). Production may be on the previous release or down; check the deploy log."
                   gh label create "$LABEL" --force --color B60205 --description "Opened by the remote deploy workflow"
-                  # gh filters on github-actions[bot] but reports the bot's login as app/github-actions.
                   existing=$(gh issue list --state open --author 'github-actions[bot]' --label "$LABEL" --json number,title,author \
                       --jq 'map(select(.author.is_bot and .author.login == "app/github-actions" and .title == env.TITLE)) | .[0].number // empty')
                   if [ -n "$existing" ]; then

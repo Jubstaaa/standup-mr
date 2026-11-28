@@ -2,7 +2,7 @@
 # package's own src/ (never mcp/, which is the local stdio server), so the
 # image carries the repo minus everything the npm package or the tests need. Build from the repository root:
 #   docker build -f remote/Dockerfile .
-# Pinned by digest so a re-pushed tag cannot change what ships; Dependabot
+# Pinned by digest so a re-pushed tag cannot change what ships; Renovate
 # (docker, /remote) bumps tag and digest together.
 FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18
 

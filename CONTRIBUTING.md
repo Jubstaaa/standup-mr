@@ -69,8 +69,8 @@ bun run format:check
 
 # Dead code, duplication, module boundaries
 bun run knip
-bun run duplication
-bun run deps:check
+bun run jscpd
+bun run depcruise
 
 # Build (CLI + library + MCP server bundle)
 bun run build
@@ -94,7 +94,7 @@ bun run build
       (regular dependencies of the package). `remote/` is a separate
       workspace with its own dependencies and never ships to npm
     - Kebab-case file names
-    - `bun run deps:check` enforces the boundaries between them: `src/` and
+    - `bun run depcruise` enforces the boundaries between them: `src/` and
       `mcp/` never import `remote/`, `src/` never imports `mcp/`, shipped code
       uses no Bun-only module or dev dependency, and cycles or orphan modules
       fail the check
@@ -109,8 +109,8 @@ bun run build
     bun run test:tz
     bun run audit
     bun run knip          # unused files, exports and dependencies
-    bun run duplication   # copy-paste above the .jscpd.json threshold
-    bun run deps:check    # module boundaries, cycles, orphans
+    bun run jscpd   # copy-paste above the .jscpd.json threshold
+    bun run depcruise    # module boundaries, cycles, orphans
     bun run build
     ```
 

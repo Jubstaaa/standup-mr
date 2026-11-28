@@ -2,7 +2,6 @@ name: CI
 
 on:
     pull_request:
-    # remote.yml reuses the image job to build and push the release image.
     workflow_call:
         inputs:
             run-check:
@@ -22,8 +21,6 @@ env:
 
 jobs:
     check:
-        # A pull_request has no inputs (null == false in expressions), so test the
-        # event explicitly. In a called workflow, event_name is the caller's event.
         if: ${{ github.event_name == 'pull_request' || inputs.run-check }}
         runs-on: ubuntu-latest
         timeout-minutes: 15
@@ -34,7 +31,6 @@ jobs:
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
                   bun-version-file: package.json
-            # The package's minimum supported Node (engines.node).
             - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: 22
@@ -45,17 +41,10 @@ jobs:
             - run: bun test
             - run: bun run test:tz
             - run: bun run audit
-            # Dead code and unused dependencies (knip.json), duplication
-            # (.jscpd.json threshold) and the module graph (.dependency-cruiser.cjs):
-            # package/server/core boundaries, no Bun-only or dev-only imports in
-            # shipped code, no cycles or orphans.
             - run: bun run knip
-            - run: bun run duplication
-            - run: bun run deps:check
+            - run: bun run jscpd
+            - run: bun run depcruise
             - run: bun run build
-            # Last, so a new advisory never hides lint or test feedback. Lockfiles
-            # and the Dockerfile, plus secrets anywhere in the tree; not installed
-            # or built output.
             - name: Trivy (vulnerabilities, secrets, misconfiguration)
               uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
               with:
@@ -64,27 +53,16 @@ jobs:
                   scanners: vuln,secret,misconfig
                   skip-dirs: node_modules,dist
                   severity: HIGH,CRITICAL
-                  # Explicit, so a scanner upgrade shows up in review.
                   version: v0.76.2
-                  # A finding with no fixed version would block every PR with
-                  # nothing to act on; bun audit reports those advisories too.
                   ignore-unfixed: true
                   exit-code: '1'
-                  # Outside the checkout, so the downloaded checks bundle never
-                  # reaches prettier or eslint; and no per-PR DB cache, which no
-                  # other PR could restore.
                   cache-dir: ${{ runner.temp }}/trivy
                   cache: 'false'
             - name: actionlint
               run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
 
-    # Builds the remote server image and boots it with the production compose
-    # file, so a broken Dockerfile, a missing runtime file or a hardening flag the
-    # app cannot live with fails here instead of in the deploy. On main it then
-    # pushes exactly that image.
     image:
         needs: check
-        # Also runs when remote.yml skipped the check, never after a failed one.
         if: ${{ !cancelled() && (needs.check.result == 'success' || needs.check.result == 'skipped') }}
         runs-on: ubuntu-latest
         timeout-minutes: 20
@@ -99,8 +77,6 @@ jobs:
               uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
               with:
                   images: ${{ env.IMAGE }}
-                  # `candidate` is what docker-compose.yml runs below (IMAGE_TAG);
-                  # the full commit SHA is what deploy and rollback address.
                   tags: |
                       type=raw,value=candidate
                       type=sha,format=long,prefix=
@@ -120,8 +96,6 @@ jobs:
                   build-args: APT_REFRESH=${{ steps.day.outputs.date }}
                   cache-from: type=gha
                   cache-to: type=gha,mode=max
-            # OS packages and the bun runtime inside the image, which the
-            # repository scan in check cannot see.
             - name: Trivy (candidate image)
               uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
               with:
@@ -133,15 +107,11 @@ jobs:
                   exit-code: '1'
                   cache-dir: ${{ runner.temp }}/trivy
                   cache: 'false'
-            # The production compose file itself, so CI exercises exactly the
-            # hardening, healthcheck and limits the droplet runs. The key is
-            # throwaway: the candidate only ever sees an empty database.
             - name: Start candidate
               env:
                   IMAGE_TAG: candidate
                   DATA_DIR: ${{ runner.temp }}/data
               run: |
-                  # The image runs as the non-root bun user (uid 1000).
                   mkdir -p "$DATA_DIR" && sudo chown 1000:1000 "$DATA_DIR"
                   {
                       echo "PUBLIC_URL=http://127.0.0.1:3007"
@@ -169,8 +139,6 @@ jobs:
                   registry: ghcr.io
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
-            # Push the exact image that passed the smoke test, by SHA only: :latest
-            # moves in remote.yml after production reports healthy.
             - name: Push the SHA tag
               if: github.ref == 'refs/heads/main'
               run: docker push "$IMAGE:$GITHUB_SHA"
