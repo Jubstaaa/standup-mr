@@ -1,4 +1,4 @@
 {
     "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-    "extends": ["github>Jubstaaa/configs", "github>Jubstaaa/configs:cooldown"]
+    "extends": ["github>Jubstaaa/configs"]
 }
