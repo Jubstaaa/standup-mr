@@ -40,7 +40,7 @@ export function previousActiveDays(
     const past = [...eventDates].filter(day => day < cutoff).sort()
     if (past.length === 0) return []
 
-    const anchor = past.filter(isWeekday).pop() ?? past[0] ?? cutoff
+    const anchor = past.findLast(day => isWeekday(day)) ?? past[0] ?? cutoff
 
     return past
         .filter(day => day >= anchor)

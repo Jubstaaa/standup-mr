@@ -1,6 +1,6 @@
 import type { WebhookKind } from '../notify/notify.types'
 
-const MARKDOWN_NATIVE: readonly WebhookKind[] = ['discord']
+const MARKDOWN_NATIVE: ReadonlySet<WebhookKind> = new Set(['discord'])
 
 const SLACK_ESCAPES: Record<string, string> = {
     '&': '&amp;',
@@ -11,7 +11,7 @@ const SLACK_ESCAPES: Record<string, string> = {
 const WORD_JOINER = '\u2060'
 
 export function toChatText(markdown: string, kind: WebhookKind): string {
-    if (MARKDOWN_NATIVE.includes(kind)) return markdown
+    if (MARKDOWN_NATIVE.has(kind)) return markdown
 
     let fenced = false
     return neutralise(markdown, kind)
@@ -29,12 +29,12 @@ export function toChatText(markdown: string, kind: WebhookKind): string {
 function convertLine(line: string): string {
     const heading = /^#{1,6}\s+(.*)$/.exec(line)
     if (heading) return `*${heading[1]}*`
-    return line.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '*$1*')
+    return line.replaceAll(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '*$1*')
 }
 
 function neutralise(text: string, kind: WebhookKind): string {
     if (kind === 'slack') {
-        return text.replace(/[&<>]/g, char => SLACK_ESCAPES[char] ?? char)
+        return text.replaceAll(/[&<>]/g, char => SLACK_ESCAPES[char] ?? char)
     }
     return text.replaceAll('<', `<${WORD_JOINER}`)
 }

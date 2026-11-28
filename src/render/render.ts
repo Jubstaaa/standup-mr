@@ -12,7 +12,7 @@ export function toMarkdown(report: StandupReport, lang = 'en'): string {
     const base = STRINGS[lang] ?? STRINGS.en
     const t: Strings = {
         ...base,
-        ...(PROVIDER_STRINGS[report.provider][lang] ?? {}),
+        ...PROVIDER_STRINGS[report.provider][lang],
     }
     const ref = REF_PREFIX[report.provider]
     const out: string[] = []

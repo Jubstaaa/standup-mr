@@ -169,7 +169,7 @@ function shortName(project: string): string {
 }
 
 function squash(text: string): string {
-    return text.toLowerCase().replace(/[^a-z0-9]/g, '')
+    return text.toLowerCase().replaceAll(/[^a-z0-9]/g, '')
 }
 
 function truncate(text: string, limit: number): string {
