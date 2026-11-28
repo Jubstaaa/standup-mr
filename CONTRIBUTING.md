@@ -6,7 +6,7 @@ feature requests, documentation, or code.
 
 ## Code of Conduct
 
-Be respectful, inclusive, and professional. See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+Be respectful, inclusive, and professional. See the [Code of Conduct](https://github.com/Jubstaaa/.github/blob/main/CODE_OF_CONDUCT.md).
 
 ## How Can I Contribute?
 
