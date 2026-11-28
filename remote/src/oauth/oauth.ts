@@ -37,7 +37,7 @@ export interface OAuthProviderOptions {
     siteUrl: URL
 }
 
-const SCRIPT_SCHEMES = ['javascript:', 'data:', 'vbscript:', 'file:']
+const SCRIPT_SCHEMES = new Set(['data:', 'file:', 'javascript:', 'vbscript:'])
 
 export class StandupOAuthProvider implements OAuthServerProvider {
     readonly clientsStore: OAuthRegisteredClientsStore
@@ -256,8 +256,7 @@ function assertSafeRedirects(redirectUris: string[]): void {
             (url.protocol === 'https:' ||
                 (url.protocol === 'http:' &&
                     LOOPBACK_HOSTS.includes(url.hostname)) ||
-                (url.protocol !== 'http:' &&
-                    !SCRIPT_SCHEMES.includes(url.protocol)))
+                (url.protocol !== 'http:' && !SCRIPT_SCHEMES.has(url.protocol)))
         if (!isSafe) {
             throw new InvalidClientMetadataError(
                 `Redirect URI ${redirect} must use https, or http on localhost.`

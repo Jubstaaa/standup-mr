@@ -68,8 +68,8 @@ const scheduleForm = z.object({
 })
 
 export function describeSchedule(settings: ScheduleSettings): string {
-    const selected = settings.days.split(',')
-    const named = DAY_NAMES.filter(([value]) => selected.includes(value))
+    const selected = new Set(settings.days.split(','))
+    const named = DAY_NAMES.filter(([value]) => selected.has(value))
         .map(([, name]) => name)
         .join(', ')
     const days =

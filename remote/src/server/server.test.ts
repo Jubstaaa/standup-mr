@@ -403,7 +403,7 @@ describe('claude.ai connect flow', () => {
         expect(callback.headers.get('location')).toBe(pagePath)
         expect(tokenRequests[0]!.get('client_secret')).toBe('company-secret')
         expect(tokenRequests[0]!.get('code_verifier')).toBeTruthy()
-        const [account] = store.accounts
+        const account = store.accounts
             .list(
                 store.authorizations.getPending(
                     pagePath.split('/').pop()!,
@@ -411,7 +411,7 @@ describe('claude.ai connect flow', () => {
                     Date.now()
                 )!.connectionId
             )
-            .filter(linked => linked.host === 'git.example.com')
+            .find(linked => linked.host === 'git.example.com')
         expect(account?.source).toBe('oauth')
         expect(account?.accessToken).toBe('gitlab-oauth-token')
     })

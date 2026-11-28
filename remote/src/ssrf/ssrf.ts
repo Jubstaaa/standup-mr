@@ -243,7 +243,7 @@ function assertPublicTarget(
     if (target.port && target.port !== '443') {
         throw new HostError('Only the default https port (443) is fetched.')
     }
-    const hostname = target.hostname.replace(/^\[|\]$/g, '')
+    const hostname = target.hostname.replaceAll(/^\[|\]$/g, '')
     if (ipaddr.isValid(hostname) && !isPublicAddress(hostname, blocked)) {
         throw new HostError(`${hostname} is a private or reserved address.`)
     }

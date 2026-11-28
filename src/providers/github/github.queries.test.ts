@@ -256,7 +256,7 @@ describe('getMyMrs', () => {
 
         await gh.getMyMrs(TODAY)
         const search = urls.find(url => url.includes('search/issues'))!
-        expect(decodeURIComponent(search).replace(/\+/g, ' ')).toContain(
+        expect(decodeURIComponent(search).replaceAll('+', ' ')).toContain(
             'is:pr is:open author:dev archived:false'
         )
     })
@@ -441,7 +441,7 @@ describe('getReviews', () => {
         const gh = new GitHubProvider('github.com', 't', fetchImpl)
 
         await gh.getReviews(me, TODAY)
-        const query = decodeURIComponent(urls[0]!).replace(/\+/g, ' ')
+        const query = decodeURIComponent(urls[0]!).replaceAll('+', ' ')
         expect(query).toContain('is:pr is:open review-requested:dev')
     })
 

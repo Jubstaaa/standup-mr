@@ -209,14 +209,14 @@ function providerButtons(model: ConnectPageModel): string {
 
 function scheduleForm(base: string, schedule?: Schedule): string {
     const timezone = schedule?.timezone ?? DEFAULT_TIMEZONE
-    const days = (schedule?.days ?? WEEKDAYS).split(',')
+    const days = new Set((schedule?.days ?? WEEKDAYS).split(','))
     const zones = TIMEZONES.map(
         zone =>
             `<option${zone === timezone ? ' selected' : ''}>${escapeHtml(zone)}</option>`
     ).join('')
     const dayBoxes = DAY_NAMES.map(
         ([value, name]) =>
-            `<label class="check"><input type="checkbox" name="day" value="${value}"${days.includes(value) ? ' checked' : ''}>${name}</label>`
+            `<label class="check"><input type="checkbox" name="day" value="${value}"${days.has(value) ? ' checked' : ''}>${name}</label>`
     ).join('')
     return `<div class="setup" id="schedule">
         <h3>Post automatically</h3>

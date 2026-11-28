@@ -11,7 +11,7 @@ const manifests = [
 
 for (const file of manifests) {
     const before = readFileSync(file, 'utf8')
-    const after = before.replace(
+    const after = before.replaceAll(
         /("version":\s*")\d+\.\d+\.\d+(")/g,
         `$1${version}$2`
     )
