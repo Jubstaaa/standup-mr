@@ -1,6 +1,5 @@
-import { randomBytes } from 'node:crypto'
-
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
 
 import { MIGRATIONS } from './migrations'
 import { Store } from './store'
@@ -26,20 +25,6 @@ beforeEach(() => {
 
 afterEach(removeStoresOnDisk)
 
-function linkAccount(connectionId: string) {
-    store.accounts.add({
-        connectionId,
-        provider: 'github',
-        host: 'github.com',
-        username: 'ilker',
-        source: 'pat',
-        accessToken: 'ghp',
-        refreshToken: null,
-        expiresAt: null,
-    })
-}
-
-// A finished sign-in whose code was redeemed: a refresh token keeps it alive.
 function activeConnection(now: number, id: string): string {
     const pending = startConnection(store, now, id)
     store.authorizations.completePending(pending, `${id}-code`, REDIRECT, now)
@@ -54,6 +39,19 @@ function activeConnection(now: number, id: string): string {
     })
     linkAccount(pending.connectionId)
     return pending.connectionId
+}
+
+function linkAccount(connectionId: string) {
+    store.accounts.add({
+        accessToken: 'ghp',
+        connectionId,
+        expiresAt: null,
+        host: 'github.com',
+        provider: 'github',
+        refreshToken: null,
+        source: 'pat',
+        username: 'ilker',
+    })
 }
 
 describe('Store.purge', () => {
@@ -106,7 +104,7 @@ describe('Store.purge', () => {
         const save = (host: string) =>
             store.instances.save(
                 connectionId,
-                { ...instance, kind: 'gitlab', host },
+                { ...instance, host, kind: 'gitlab' },
                 0
             )
         save('a')
@@ -131,19 +129,19 @@ describe('Store.ping', () => {
 
     test('fails when the schema is behind the code', () => {
         const { db, store: onDisk } = openStoreOnDisk()
-        db.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
+        db.run(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
         expect(() => onDisk.ping()).toThrow(/schema version/)
     })
 
     test('fails when a table the code reads is missing', () => {
         const { db, store: onDisk } = openStoreOnDisk()
-        db.exec('DROP TABLE schedules')
+        db.run('DROP TABLE schedules')
         expect(() => onDisk.ping()).toThrow(/schedules/)
     })
 
     test('passes on a database a newer release already migrated', () => {
-        const { db, path, key } = openStoreOnDisk()
-        db.exec(`PRAGMA user_version = ${MIGRATIONS.length + 1}`)
+        const { db, key, path } = openStoreOnDisk()
+        db.run(`PRAGMA user_version = ${MIGRATIONS.length + 1}`)
         const rolledBack = new Store(path, key)
         try {
             expect(() => rolledBack.ping()).not.toThrow()

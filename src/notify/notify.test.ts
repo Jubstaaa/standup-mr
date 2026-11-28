@@ -2,20 +2,21 @@ import { describe, expect, it } from 'bun:test'
 
 import type { FetchLike } from '../standup.types'
 
+import { bodyText } from '../testing/body-text'
 import { inferWebhookKind, postWebhook } from './notify'
 import { WEBHOOK_KINDS } from './notify.constants'
 
 function recordingFetch() {
-    const sent: Array<{
-        url: string
+    const sent: {
         body: unknown
-        contentType: string | null
-    }> = []
+        contentType: null | string
+        url: string
+    }[] = []
     const impl: FetchLike = async (url, init) => {
         sent.push({
-            url,
-            body: JSON.parse(String(init?.body)),
+            body: JSON.parse(bodyText(init)),
             contentType: new Headers(init?.headers).get('content-type'),
+            url,
         })
         return new Response('ok', { status: 200 })
     }
@@ -41,8 +42,8 @@ describe('postWebhook', () => {
         )
 
         expect(sent[0]!.body).toEqual({
-            content: 'hello',
             allowed_mentions: { parse: [] },
+            content: 'hello',
         })
     })
 
@@ -56,8 +57,8 @@ describe('postWebhook', () => {
         )
 
         expect(sent[0]!.body).toMatchObject({
-            content: 'fix: @everyone <@&42>',
             allowed_mentions: { parse: [] },
+            content: 'fix: @everyone <@&42>',
         })
     })
 
@@ -66,8 +67,8 @@ describe('postWebhook', () => {
         const moved: FetchLike = async (_url, init) => {
             redirect = init?.redirect
             return new Response(null, {
-                status: 302,
                 headers: { location: 'http://169.254.169.254/' },
+                status: 302,
             })
         }
 
@@ -180,7 +181,7 @@ describe('Google Chat support', () => {
             'note',
             'google-chat',
             async (_url, init) => {
-                body = String(init?.body)
+                body = bodyText(init)
                 return new Response('', { status: 200 })
             }
         )
@@ -213,7 +214,7 @@ describe('postWebhook formatting', () => {
             '## Dün\n- **ready**',
             'slack',
             async (_u, init) => {
-                body = String(init?.body)
+                body = bodyText(init)
                 return new Response('', { status: 200 })
             }
         )
@@ -228,7 +229,7 @@ describe('postWebhook formatting', () => {
             '## Dün\n- **ready**',
             'discord',
             async (_u, init) => {
-                body = String(init?.body)
+                body = bodyText(init)
                 return new Response('', { status: 200 })
             }
         )

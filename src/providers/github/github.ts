@@ -1,8 +1,5 @@
 import pMap from 'p-map'
 
-import { classify, markMissingPipelines } from '../../buckets/buckets'
-import { isoDay, localDay } from '../../dates/dates'
-import { MS_PER_DAY } from '../../dates/dates.constants'
 import type {
     ActivityEvent,
     Blocker,
@@ -11,8 +8,21 @@ import type {
     MergeRequest,
     Review,
 } from '../../standup.types'
-import { extractErrors } from '../../trace/trace'
 import type { Provider } from '../base/base.types'
+import type {
+    CheckRun,
+    PullDetail,
+    PullReview,
+    RawEvent,
+    SearchItem,
+    WorkflowJob,
+    WorkflowRun,
+} from './github.types'
+
+import { classify, markMissingPipelines } from '../../buckets/buckets'
+import { isoDay, localDay } from '../../dates/dates'
+import { MS_PER_DAY } from '../../dates/dates.constants'
+import { extractErrors } from '../../trace/trace'
 import { degradable, undiagnosed } from '../base/diagnosis'
 import {
     ApiError,
@@ -25,7 +35,6 @@ import {
     timedFetch,
     unreachable,
 } from '../base/http'
-
 import {
     API_VERSION,
     DOT_COM,
@@ -41,25 +50,16 @@ import {
     countChangesRequested,
     normalizeChecks,
 } from './github.state'
-import type {
-    CheckRun,
-    PullDetail,
-    PullReview,
-    RawEvent,
-    SearchItem,
-    WorkflowJob,
-    WorkflowRun,
-} from './github.types'
 
-type Params = Record<string, string | number>
+type Params = Record<string, number | string>
 
 export class GitHubProvider implements Provider {
-    readonly kind = 'github' as const
-    readonly host: string
     readonly api: string
-    private readonly token: string
+    readonly host: string
+    readonly kind = 'github' as const
     private readonly fetchImpl: FetchLike
     private identity: Identity | null = null
+    private readonly token: string
     private readonly warningList: string[] = []
 
     constructor(
@@ -76,63 +76,54 @@ export class GitHubProvider implements Provider {
         this.fetchImpl = fetchImpl
     }
 
-    private headers(): Record<string, string> {
-        return {
-            'authorization': `Bearer ${this.token}`,
-            'accept': 'application/vnd.github+json',
-            'x-github-api-version': API_VERSION,
-        }
+    async getBlockers(mrs: MergeRequest[]): Promise<Blocker[]> {
+        const red = mrs.filter(mr => mr.pipeline === 'failed')
+        const diagnosed = await pMap(red, mr => this.tryDiagnose(mr), {
+            concurrency: REQUEST_CONCURRENCY,
+        })
+        return diagnosed.filter((row): row is Blocker => row !== null)
     }
 
-    private async send(url: string, init?: RequestInit): Promise<Response> {
-        return await sendWithRetry(
-            this.fetchImpl,
-            url,
-            { headers: this.headers(), ...init },
-            this.host
+    async getEvents(since: Date): Promise<ActivityEvent[]> {
+        const login = (await this.getIdentity()).username
+        const raw = await this.getPaged<RawEvent>(
+            `users/${encodeURIComponent(login)}/events`,
+            {},
+            EVENTS_PAGE_CAP
         )
+
+        if (raw.length === 0) {
+            this.warningList.push(
+                `the ${this.host} events feed returned nothing. Private activity ` +
+                    'is only visible to a token that belongs to the same account.'
+            )
+        }
+
+        const floor = isoDay(since)
+        return raw
+            .map(mapEvent)
+            .filter(event => event.at.slice(0, 10) >= floor)
+            .sort((a, b) => a.at.localeCompare(b.at))
     }
 
-    async getJson<T>(path: string, params?: Params): Promise<T | null> {
+    async getIdentity(): Promise<Identity> {
+        if (this.identity) return this.identity
+
+        const me = await this.getJson<{ id: number; login: string }>('user')
+        if (!me) {
+            throw new ApiError(
+                `Could not read the ${this.host} user. Check the host, the token, and network access.`
+            )
+        }
+        this.identity = { id: me.id, username: me.login }
+        return this.identity
+    }
+
+    async getJson<T>(path: string, params?: Params): Promise<null | T> {
         const response = await this.send(buildUrl(this.api, path, params))
         assertUsable(response, this.host)
         if (!response.ok) return null
         return (await readJsonResponse(response, this.host, path)) as T
-    }
-
-    async getPaged<T>(
-        path: string,
-        params: Params = {},
-        cap = 5
-    ): Promise<T[]> {
-        const rows: T[] = []
-        for (let page = 1; page <= cap; page += 1) {
-            const chunk = await this.getJson<T[]>(path, {
-                ...params,
-                per_page: PAGE_SIZE,
-                page,
-            })
-            if (!chunk || chunk.length === 0) break
-            rows.push(...chunk)
-            if (chunk.length < PAGE_SIZE) break
-        }
-        return rows
-    }
-
-    async getSearch<T>(query: string, cap = 3): Promise<T[]> {
-        const rows: T[] = []
-        for (let page = 1; page <= cap; page += 1) {
-            const chunk = await this.getJson<{ items?: T[] }>('search/issues', {
-                q: query,
-                per_page: PAGE_SIZE,
-                page,
-            })
-            const items = chunk?.items ?? []
-            if (items.length === 0) break
-            rows.push(...items)
-            if (items.length < PAGE_SIZE) break
-        }
-        return rows
     }
 
     async getLogText(path: string): Promise<string> {
@@ -167,94 +158,6 @@ export class GitHubProvider implements Provider {
         return await readTail(blob)
     }
 
-    warnings(): string[] {
-        return [...this.warningList]
-    }
-
-    async getIdentity(): Promise<Identity> {
-        if (this.identity) return this.identity
-
-        const me = await this.getJson<{ id: number; login: string }>('user')
-        if (!me) {
-            throw new ApiError(
-                `Could not read the ${this.host} user. Check the host, the token, and network access.`
-            )
-        }
-        this.identity = { id: me.id, username: me.login }
-        return this.identity
-    }
-
-    async getEvents(since: Date): Promise<ActivityEvent[]> {
-        const login = (await this.getIdentity()).username
-        const raw = await this.getPaged<RawEvent>(
-            `users/${encodeURIComponent(login)}/events`,
-            {},
-            EVENTS_PAGE_CAP
-        )
-
-        if (raw.length === 0) {
-            this.warningList.push(
-                `the ${this.host} events feed returned nothing. Private activity ` +
-                    'is only visible to a token that belongs to the same account.'
-            )
-        }
-
-        const floor = isoDay(since)
-        return raw
-            .map(mapEvent)
-            .filter(event => event.at.slice(0, 10) >= floor)
-            .sort((a, b) => a.at.localeCompare(b.at))
-    }
-
-    private async shapePr(item: SearchItem): Promise<MergeRequest | null> {
-        const project = repoFromUrl(item.repository_url)
-        const iid = item.number
-
-        const pull = await this.getJson<PullDetail>(
-            `repos/${project}/pulls/${iid}`
-        )
-        if (!pull) return null
-
-        const sha = pull.head?.sha ?? ''
-
-        const [checks, reviews] = await Promise.all([
-            sha
-                ? this.getJson<{ check_runs?: CheckRun[] }>(
-                      `repos/${project}/commits/${sha}/check-runs`,
-                      { per_page: PAGE_SIZE }
-                  )
-                : Promise.resolve(null),
-            this.getPaged<PullReview>(
-                `repos/${project}/pulls/${iid}/reviews`,
-                {},
-                2
-            ),
-        ])
-
-        const { pipeline, pipelineId } = normalizeChecks(
-            checks?.check_runs ?? []
-        )
-
-        return {
-            provider: 'github',
-            project,
-            projectId: pull.base?.repo?.id ?? 0,
-            iid,
-            title: pull.title,
-            draft: pull.draft,
-            branch: pull.head?.ref ?? '',
-            target: pull.base?.ref ?? '',
-            updated: localDay(pull.updated_at),
-            url: pull.html_url,
-            mergeStatus: pull.mergeable_state ?? null,
-            pipeline,
-            pipelineId,
-            unresolved: countChangesRequested(reviews),
-            pipelineMissing: false,
-            bucket: 'ready',
-        }
-    }
-
     async getMyMrs(today: Date): Promise<MergeRequest[]> {
         const login = (await this.getIdentity()).username
         const items = await this.getSearch<SearchItem>(
@@ -269,6 +172,25 @@ export class GitHubProvider implements Provider {
         markMissingPipelines(rows)
         for (const row of rows) {
             row.bucket = classify(row, today)
+        }
+        return rows
+    }
+
+    async getPaged<T>(
+        path: string,
+        params: Params = {},
+        cap = 5
+    ): Promise<T[]> {
+        const rows: T[] = []
+        for (let page = 1; page <= cap; page += 1) {
+            const chunk = await this.getJson<T[]>(path, {
+                ...params,
+                page,
+                per_page: PAGE_SIZE,
+            })
+            if (!chunk || chunk.length === 0) break
+            rows.push(...chunk)
+            if (chunk.length < PAGE_SIZE) break
         }
         return rows
     }
@@ -294,22 +216,42 @@ export class GitHubProvider implements Provider {
                 const updated = localDay(item.updated_at)
 
                 return {
-                    provider: 'github' as const,
-                    project,
-                    iid: item.number,
-                    title: item.title,
-                    author: item.user?.login ?? '',
-                    updated,
-                    draft: item.draft ?? false,
-                    url: item.html_url,
-                    fresh: updated >= cutoff,
                     approvedByMe: approvedBy(reviews, identity.username),
+                    author: item.user?.login ?? '',
+                    draft: item.draft ?? false,
+                    fresh: updated >= cutoff,
+                    iid: item.number,
+                    project,
+                    provider: 'github' as const,
+                    title: item.title,
+                    updated,
+                    url: item.html_url,
                 }
             },
             { concurrency: REQUEST_CONCURRENCY }
         )
 
         return rows.sort((a, b) => b.updated.localeCompare(a.updated))
+    }
+
+    async getSearch<T>(query: string, cap = 3): Promise<T[]> {
+        const rows: T[] = []
+        for (let page = 1; page <= cap; page += 1) {
+            const chunk = await this.getJson<{ items?: T[] }>('search/issues', {
+                page,
+                per_page: PAGE_SIZE,
+                q: query,
+            })
+            const items = chunk?.items ?? []
+            if (items.length === 0) break
+            rows.push(...items)
+            if (items.length < PAGE_SIZE) break
+        }
+        return rows
+    }
+
+    warnings(): string[] {
+        return [...this.warningList]
     }
 
     private async actionsBlocker(
@@ -350,14 +292,14 @@ export class GitHubProvider implements Provider {
             errors = [cause.message]
         }
         return {
-            provider: 'github',
-            project: mr.project,
-            mr: mr.iid,
-            title: mr.title,
-            job: job.name,
-            stage: run.name ?? '',
-            url: mr.url,
             errors,
+            job: job.name,
+            mr: mr.iid,
+            project: mr.project,
+            provider: 'github',
+            stage: run.name ?? '',
+            title: mr.title,
+            url: mr.url,
         }
     }
 
@@ -386,14 +328,14 @@ export class GitHubProvider implements Provider {
         if (errors.length === 0) return null
 
         return {
-            provider: 'github',
-            project: mr.project,
-            mr: mr.iid,
-            title: mr.title,
-            job: failed.name,
-            stage: failed.app?.slug ?? 'check',
-            url: mr.url,
             errors,
+            job: failed.name,
+            mr: mr.iid,
+            project: mr.project,
+            provider: 'github',
+            stage: failed.app?.slug ?? 'check',
+            title: mr.title,
+            url: mr.url,
         }
     }
 
@@ -417,12 +359,70 @@ export class GitHubProvider implements Provider {
         return blocker
     }
 
-    async getBlockers(mrs: MergeRequest[]): Promise<Blocker[]> {
-        const red = mrs.filter(mr => mr.pipeline === 'failed')
-        const diagnosed = await pMap(red, mr => this.tryDiagnose(mr), {
-            concurrency: REQUEST_CONCURRENCY,
-        })
-        return diagnosed.filter((row): row is Blocker => row !== null)
+    private headers(): Record<string, string> {
+        return {
+            'accept': 'application/vnd.github+json',
+            'authorization': `Bearer ${this.token}`,
+            'x-github-api-version': API_VERSION,
+        }
+    }
+
+    private async send(url: string, init?: RequestInit): Promise<Response> {
+        return await sendWithRetry(
+            this.fetchImpl,
+            url,
+            { headers: this.headers(), ...init },
+            this.host
+        )
+    }
+
+    private async shapePr(item: SearchItem): Promise<MergeRequest | null> {
+        const project = repoFromUrl(item.repository_url)
+        const iid = item.number
+
+        const pull = await this.getJson<PullDetail>(
+            `repos/${project}/pulls/${iid}`
+        )
+        if (!pull) return null
+
+        const sha = pull.head?.sha ?? ''
+
+        const [checks, reviews] = await Promise.all([
+            sha
+                ? this.getJson<{ check_runs?: CheckRun[] }>(
+                      `repos/${project}/commits/${sha}/check-runs`,
+                      { per_page: PAGE_SIZE }
+                  )
+                : Promise.resolve(null),
+            this.getPaged<PullReview>(
+                `repos/${project}/pulls/${iid}/reviews`,
+                {},
+                2
+            ),
+        ])
+
+        const { pipeline, pipelineId } = normalizeChecks(
+            checks?.check_runs ?? []
+        )
+
+        return {
+            branch: pull.head?.ref ?? '',
+            bucket: 'ready',
+            draft: pull.draft,
+            iid,
+            mergeStatus: pull.mergeable_state ?? null,
+            pipeline,
+            pipelineId,
+            pipelineMissing: false,
+            project,
+            projectId: pull.base?.repo?.id ?? 0,
+            provider: 'github',
+            target: pull.base?.ref ?? '',
+            title: pull.title,
+            unresolved: countChangesRequested(reviews),
+            updated: localDay(pull.updated_at),
+            url: pull.html_url,
+        }
     }
 
     private async tryDiagnose(mr: MergeRequest): Promise<Blocker | null> {

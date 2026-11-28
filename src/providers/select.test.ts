@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 
 import { chooseKind, connect } from './select'
 
-const NONE = { gitlab: () => [], github: () => [] }
+const NONE = { github: () => [], gitlab: () => [] }
 
 const EXPLODING = {
     github: (): string[] => {
@@ -15,10 +15,10 @@ const EXPLODING = {
 
 describe('chooseKind', () => {
     it('obeys the explicit flag', () => {
-        expect(chooseKind({ provider: 'github', env: {}, probe: NONE })).toBe(
+        expect(chooseKind({ env: {}, probe: NONE, provider: 'github' })).toBe(
             'github'
         )
-        expect(chooseKind({ provider: 'gitlab', env: {}, probe: NONE })).toBe(
+        expect(chooseKind({ env: {}, probe: NONE, provider: 'gitlab' })).toBe(
             'gitlab'
         )
     })
@@ -31,53 +31,53 @@ describe('chooseKind', () => {
 
     it('rejects an unknown provider name', () => {
         expect(() =>
-            chooseKind({ provider: 'bitbucket', env: {}, probe: NONE })
+            chooseKind({ env: {}, probe: NONE, provider: 'bitbucket' })
         ).toThrow(/bitbucket/)
     })
 
     it('recognises the two public hosts', () => {
-        expect(chooseKind({ host: 'github.com', env: {}, probe: NONE })).toBe(
+        expect(chooseKind({ env: {}, host: 'github.com', probe: NONE })).toBe(
             'github'
         )
-        expect(chooseKind({ host: 'GitLab.com', env: {}, probe: NONE })).toBe(
+        expect(chooseKind({ env: {}, host: 'GitLab.com', probe: NONE })).toBe(
             'gitlab'
         )
     })
 
     it('recognises a self-hosted host by name, so existing invocations keep working', () => {
         expect(
-            chooseKind({ host: 'gitlab.example.com', env: {}, probe: NONE })
+            chooseKind({ env: {}, host: 'gitlab.example.com', probe: NONE })
         ).toBe('gitlab')
         expect(
-            chooseKind({ host: 'github.acme.com', env: {}, probe: NONE })
+            chooseKind({ env: {}, host: 'github.acme.com', probe: NONE })
         ).toBe('github')
     })
 
     it('lets an explicit host win over ambient environment variables', () => {
         const env = { GITLAB_TOKEN: 'glpat-x' }
-        expect(chooseKind({ host: 'github.com', env, probe: NONE })).toBe(
+        expect(chooseKind({ env, host: 'github.com', probe: NONE })).toBe(
             'github'
         )
     })
 
     it('lets an explicit host win over STANDUP_PROVIDER', () => {
         const env = { STANDUP_PROVIDER: 'gitlab' }
-        expect(chooseKind({ host: 'github.com', env, probe: NONE })).toBe(
+        expect(chooseKind({ env, host: 'github.com', probe: NONE })).toBe(
             'github'
         )
     })
 
     it('asks for --provider when the host name says nothing', () => {
         expect(() =>
-            chooseKind({ host: 'git.acme.com', env: {}, probe: NONE })
+            chooseKind({ env: {}, host: 'git.acme.com', probe: NONE })
         ).toThrow(/--provider/)
     })
 
     it('still reads the environment when the host name says nothing', () => {
         expect(
             chooseKind({
-                host: 'git.acme.com',
                 env: { GITLAB_TOKEN: 'glpat' },
+                host: 'git.acme.com',
                 probe: NONE,
             })
         ).toBe('gitlab')
@@ -101,9 +101,9 @@ describe('chooseKind', () => {
 
     it('lets a configured GITLAB_HOST win over an ambient GITHUB_TOKEN', () => {
         const env = {
+            GITHUB_TOKEN: 'ghp',
             GITLAB_HOST: 'gitlab.example.com',
             GITLAB_TOKEN: 'glpat',
-            GITHUB_TOKEN: 'ghp',
         }
         expect(chooseKind({ env, probe: NONE })).toBe('gitlab')
     })
@@ -124,10 +124,10 @@ describe('chooseKind', () => {
     })
 
     it('falls back to whichever cli is authenticated', () => {
-        const onlyGh = { gitlab: () => [], github: () => ['github.com'] }
+        const onlyGh = { github: () => ['github.com'], gitlab: () => [] }
         const onlyGlab = {
-            gitlab: () => ['gitlab.example.com'],
             github: () => [],
+            gitlab: () => ['gitlab.example.com'],
         }
 
         expect(chooseKind({ env: {}, probe: onlyGh })).toBe('github')
@@ -136,8 +136,8 @@ describe('chooseKind', () => {
 
     it('refuses to guess when both clis are authenticated', () => {
         const both = {
-            gitlab: () => ['gitlab.com'],
             github: () => ['github.com'],
+            gitlab: () => ['gitlab.com'],
         }
         expect(() => chooseKind({ env: {}, probe: both })).toThrow(
             /Both gh and glab are authenticated/
@@ -160,10 +160,10 @@ describe('chooseKind', () => {
 describe('connect', () => {
     it('builds a github provider on the public host by default', () => {
         const provider = connect({
-            provider: 'github',
-            token: 'ghp',
             env: {},
             probe: NONE,
+            provider: 'github',
+            token: 'ghp',
         })
 
         expect(provider.kind).toBe('github')
@@ -171,11 +171,11 @@ describe('connect', () => {
 
     it('builds a github provider for an enterprise host', () => {
         const provider = connect({
-            provider: 'github',
-            host: 'git.acme.com',
-            token: 'ghp',
             env: {},
+            host: 'git.acme.com',
             probe: NONE,
+            provider: 'github',
+            token: 'ghp',
         })
 
         expect(provider.kind).toBe('github')
@@ -183,11 +183,11 @@ describe('connect', () => {
 
     it('builds a gitlab provider', () => {
         const provider = connect({
-            provider: 'gitlab',
-            host: 'gitlab.example.com',
-            token: 'glpat',
             env: {},
+            host: 'gitlab.example.com',
             probe: NONE,
+            provider: 'gitlab',
+            token: 'glpat',
         })
 
         expect(provider.kind).toBe('gitlab')
@@ -196,10 +196,10 @@ describe('connect', () => {
     it('reports a missing token instead of building a broken provider', () => {
         expect(() =>
             connect({
-                provider: 'gitlab',
-                host: 'gitlab.example.com',
                 env: {},
+                host: 'gitlab.example.com',
                 probe: NONE,
+                provider: 'gitlab',
             })
         ).toThrow(/No token/)
     })
@@ -207,11 +207,11 @@ describe('connect', () => {
     it('does not probe gh when the github host is given explicitly', () => {
         expect(() =>
             connect({
-                provider: 'github',
-                host: 'github.com',
-                token: 'ghp',
                 env: {},
+                host: 'github.com',
                 probe: EXPLODING,
+                provider: 'github',
+                token: 'ghp',
             })
         ).not.toThrow()
     })
@@ -219,11 +219,11 @@ describe('connect', () => {
     it('does not probe glab when the gitlab host is given explicitly', () => {
         expect(() =>
             connect({
-                provider: 'gitlab',
-                host: 'gitlab.example.com',
-                token: 'glpat',
                 env: {},
+                host: 'gitlab.example.com',
                 probe: EXPLODING,
+                provider: 'gitlab',
+                token: 'glpat',
             })
         ).not.toThrow()
     })

@@ -1,13 +1,13 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { z } from 'zod'
 
-import { createStandupServer, text } from './mcp-tools'
 import type { StandupServerTools } from './mcp-tools'
+
+import { createStandupServer, text } from './mcp-tools'
 
 const repoRoot = join(import.meta.dir, '..', '..')
 
@@ -22,20 +22,20 @@ async function connected(tools: StandupServerTools) {
 
 function recordingTools(calls: unknown[]): StandupServerTools {
     return {
-        standup: {
-            description: 'standup description',
-            inputSchema: { lang: z.string().optional() },
-            run: async args => {
-                calls.push(['standup', args])
-                return text('report')
-            },
-        },
         post: {
             description: 'post description',
             inputSchema: { text: z.string() },
             run: async args => {
                 calls.push(['post', args])
                 return text('posted')
+            },
+        },
+        standup: {
+            description: 'standup description',
+            inputSchema: { lang: z.string().optional() },
+            run: async args => {
+                calls.push(['standup', args])
+                return text('report')
             },
         },
     }
@@ -61,12 +61,12 @@ describe('createStandupServer', () => {
         const client = await connected(recordingTools(calls))
 
         await client.callTool({
-            name: 'get_standup_data',
             arguments: { lang: 'tr' },
+            name: 'get_standup_data',
         })
         await client.callTool({
-            name: 'post_standup_note',
             arguments: { text: 'note' },
+            name: 'post_standup_note',
         })
 
         expect(calls).toEqual([

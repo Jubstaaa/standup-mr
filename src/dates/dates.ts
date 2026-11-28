@@ -7,6 +7,20 @@ export function isoDay(day: Date): string {
     return `${year}-${month}-${date}`
 }
 
+export function label(day: Date, lang = 'en'): string {
+    const locale = lang === 'tr' ? 'tr' : 'en'
+    const parts = new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'long',
+        weekday: 'long',
+    }).formatToParts(day)
+    const part = (type: Intl.DateTimeFormatPartTypes) =>
+        parts.find(p => p.type === type)?.value ?? ''
+    return locale === 'tr'
+        ? `${part('day')} ${part('month')} ${part('weekday')}`
+        : `${part('weekday')}, ${part('day')} ${part('month')}`
+}
+
 export function localAt(iso: string): string {
     const at = new Date(iso)
     const hours = String(at.getHours()).padStart(2, '0')
@@ -14,40 +28,19 @@ export function localAt(iso: string): string {
     return `${isoDay(at)}T${hours}:${minutes}`
 }
 
-// Calendar day of an API timestamp on the user's wall clock, so a late-evening
-// UTC instant lands on the day the user actually worked.
 export function localDay(iso: string): string {
     return localAt(iso).slice(0, 10)
-}
-
-export function label(day: Date, lang = 'en'): string {
-    const locale = lang === 'tr' ? 'tr' : 'en'
-    const parts = new Intl.DateTimeFormat(locale, {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-    }).formatToParts(day)
-    const part = (type: Intl.DateTimeFormatPartTypes) =>
-        parts.find(p => p.type === type)!.value
-    return locale === 'tr'
-        ? `${part('day')} ${part('month')} ${part('weekday')}`
-        : `${part('weekday')}, ${part('day')} ${part('month')}`
-}
-
-function isWeekday(day: string): boolean {
-    const weekday = new Date(`${day}T00:00:00`).getDay()
-    return weekday >= 1 && weekday <= 5
 }
 
 export function previousActiveDays(
     eventDates: Set<string>,
     today: Date
-): Array<{ date: string; gapDays: number }> {
+): { date: string; gapDays: number }[] {
     const cutoff = isoDay(today)
     const past = [...eventDates].filter(day => day < cutoff).sort()
     if (past.length === 0) return []
 
-    const anchor = past.filter(isWeekday).pop() ?? past[0]!
+    const anchor = past.filter(isWeekday).pop() ?? past[0] ?? cutoff
 
     return past
         .filter(day => day >= anchor)
@@ -59,4 +52,9 @@ export function previousActiveDays(
                     MS_PER_DAY
             ),
         }))
+}
+
+function isWeekday(day: string): boolean {
+    const weekday = new Date(`${day}T00:00:00`).getDay()
+    return weekday >= 1 && weekday <= 5
 }

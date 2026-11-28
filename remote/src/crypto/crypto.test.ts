@@ -1,6 +1,5 @@
-import { randomBytes } from 'node:crypto'
-
 import { describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
 
 import { hashToken, open, randomToken, seal } from './crypto'
 
@@ -21,8 +20,6 @@ describe('seal / open', () => {
         expect(() => open(key, sealed.toString('base64'))).toThrow()
     })
 
-    // GCM accepts tags as short as 4 bytes unless the length is pinned, and a
-    // short tag is cheap to forge.
     test('rejects a truncated authentication tag', () => {
         const sealed = Buffer.from(seal(key, ''), 'base64')
         const truncated = sealed.subarray(0, 12 + 4).toString('base64')

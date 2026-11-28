@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 
 import type { FetchLike } from '../../standup.types'
-import { routedFetch } from '../base/routes.helpers'
 
+import { routedFetch } from '../base/routes.helpers'
 import { GitHubProvider } from './github'
 
 describe('getEvents', () => {
@@ -11,28 +11,28 @@ describe('getEvents', () => {
             'github.com',
             't',
             routedFetch({
+                '/user': { id: 1, login: 'dev' },
                 '/users/dev/events': [
                     {
-                        type: 'PullRequestEvent',
                         created_at: '2026-08-27T11:00:00Z',
-                        repo: { name: 'acme/api' },
                         payload: {
                             action: 'opened',
                             pull_request: { title: 'feat: stories' },
                         },
+                        repo: { name: 'acme/api' },
+                        type: 'PullRequestEvent',
                     },
                     {
-                        type: 'PushEvent',
                         created_at: '2026-08-27T09:00:00Z',
-                        repo: { name: 'acme/web' },
                         payload: {
+                            commits: [{ message: 'fix: a' }],
                             ref: 'refs/heads/main',
                             size: 3,
-                            commits: [{ message: 'fix: a' }],
                         },
+                        repo: { name: 'acme/web' },
+                        type: 'PushEvent',
                     },
                 ],
-                '/user': { id: 1, login: 'dev' },
             })
         )
 
@@ -47,15 +47,15 @@ describe('getEvents', () => {
             'github.com',
             't',
             routedFetch({
+                '/user': { id: 1, login: 'dev' },
                 '/users/dev/events': [
                     {
-                        type: 'PushEvent',
                         created_at: '2026-06-01T09:00:00Z',
-                        repo: { name: 'acme/web' },
                         payload: { ref: 'refs/heads/main', size: 1 },
+                        repo: { name: 'acme/web' },
+                        type: 'PushEvent',
                     },
                 ],
-                '/user': { id: 1, login: 'dev' },
             })
         )
 
@@ -67,8 +67,8 @@ describe('getEvents', () => {
             'github.com',
             't',
             routedFetch({
-                '/users/dev/events': [],
                 '/user': { id: 1, login: 'dev' },
+                '/users/dev/events': [],
             })
         )
 
@@ -80,18 +80,18 @@ describe('getEvents', () => {
     it('reports the warning as data and leaves stderr alone', async () => {
         const written: string[] = []
         const original = process.stderr.write
-        process.stderr.write = ((chunk: unknown) => {
+        process.stderr.write = (chunk: unknown) => {
             written.push(String(chunk))
             return true
-        }) as typeof process.stderr.write
+        }
 
         try {
             const gh = new GitHubProvider(
                 'github.com',
                 't',
                 routedFetch({
-                    '/users/dev/events': [],
                     '/user': { id: 1, login: 'dev' },
+                    '/users/dev/events': [],
                 })
             )
             await gh.getEvents(new Date(2026, 7, 21))
@@ -105,10 +105,10 @@ describe('getEvents', () => {
     it('stops at the documented event feed cap instead of asking for a page beyond it', async () => {
         const pages: string[] = []
         const full = Array.from({ length: 100 }, () => ({
-            type: 'PushEvent',
             created_at: '2026-08-27T09:00:00Z',
-            repo: { name: 'acme/web' },
             payload: { ref: 'refs/heads/main', size: 1 },
+            repo: { name: 'acme/web' },
+            type: 'PushEvent',
         }))
         const fetchImpl: FetchLike = async (url: string) => {
             if (new URL(url).pathname === '/user') {
@@ -134,59 +134,59 @@ describe('getMyMrs', () => {
             'github.com',
             't',
             routedFetch({
-                '/user': { id: 1, login: 'dev' },
-                'search/issues': {
-                    total_count: 1,
-                    items: [
+                '/commits/abc123/check-runs': {
+                    check_runs: [
                         {
-                            number: 11,
-                            title: 'feat: add stories endpoint',
-                            html_url: 'https://github.com/acme/api/pull/11',
-                            updated_at: '2026-08-27T09:00:00Z',
-                            repository_url:
-                                'https://api.github.com/repos/acme/api',
+                            conclusion: 'success',
+                            id: 7,
+                            name: 'build',
+                            status: 'completed',
                         },
                     ],
+                    total_count: 1,
+                },
+                '/repos/acme/api/pulls/11': {
+                    base: { ref: 'main', repo: { id: 909 } },
+                    draft: false,
+                    head: { ref: 'feat/stories', sha: 'abc123' },
+                    html_url: 'https://github.com/acme/api/pull/11',
+                    mergeable_state: 'blocked',
+                    number: 11,
+                    title: 'feat: add stories endpoint',
+                    updated_at: '2026-08-27T09:00:00Z',
                 },
                 '/repos/acme/api/pulls/11/reviews': [
                     { state: 'CHANGES_REQUESTED', user: { login: 'teammate' } },
                 ],
-                '/repos/acme/api/pulls/11': {
-                    number: 11,
-                    title: 'feat: add stories endpoint',
-                    draft: false,
-                    html_url: 'https://github.com/acme/api/pull/11',
-                    updated_at: '2026-08-27T09:00:00Z',
-                    mergeable_state: 'blocked',
-                    head: { ref: 'feat/stories', sha: 'abc123' },
-                    base: { ref: 'main', repo: { id: 909 } },
-                },
-                '/commits/abc123/check-runs': {
-                    total_count: 1,
-                    check_runs: [
+                '/user': { id: 1, login: 'dev' },
+                'search/issues': {
+                    items: [
                         {
-                            id: 7,
-                            name: 'build',
-                            status: 'completed',
-                            conclusion: 'success',
+                            html_url: 'https://github.com/acme/api/pull/11',
+                            number: 11,
+                            repository_url:
+                                'https://api.github.com/repos/acme/api',
+                            title: 'feat: add stories endpoint',
+                            updated_at: '2026-08-27T09:00:00Z',
                         },
                     ],
+                    total_count: 1,
                 },
             })
         )
 
         const [row] = await gh.getMyMrs(TODAY)
         expect(row).toMatchObject({
-            provider: 'github',
-            project: 'acme/api',
-            projectId: 909,
-            iid: 11,
             branch: 'feat/stories',
-            target: 'main',
+            bucket: 'blocked',
+            iid: 11,
             mergeStatus: 'blocked',
             pipeline: 'success',
+            project: 'acme/api',
+            projectId: 909,
+            provider: 'github',
+            target: 'main',
             unresolved: 1,
-            bucket: 'blocked',
         })
     })
 
@@ -195,49 +195,49 @@ describe('getMyMrs', () => {
             'github.com',
             't',
             routedFetch({
-                '/user': { id: 1, login: 'dev' },
-                'search/issues': {
-                    total_count: 1,
-                    items: [
-                        {
-                            number: 12,
-                            title: 'feat: add timeout job',
-                            html_url: 'https://github.com/acme/api/pull/12',
-                            updated_at: '2026-08-27T09:00:00Z',
-                            repository_url:
-                                'https://api.github.com/repos/acme/api',
-                        },
-                    ],
-                },
-                '/repos/acme/api/pulls/12/reviews': [],
-                '/repos/acme/api/pulls/12': {
-                    number: 12,
-                    title: 'feat: add timeout job',
-                    draft: false,
-                    html_url: 'https://github.com/acme/api/pull/12',
-                    updated_at: '2026-08-27T09:00:00Z',
-                    mergeable_state: 'clean',
-                    head: { ref: 'feat/timeout', sha: 'def456' },
-                    base: { ref: 'main', repo: { id: 910 } },
-                },
                 '/commits/def456/check-runs': {
-                    total_count: 1,
                     check_runs: [
                         {
+                            conclusion: 'cancelled',
                             id: 8,
                             name: 'slow',
                             status: 'completed',
-                            conclusion: 'cancelled',
                         },
                     ],
+                    total_count: 1,
+                },
+                '/repos/acme/api/pulls/12': {
+                    base: { ref: 'main', repo: { id: 910 } },
+                    draft: false,
+                    head: { ref: 'feat/timeout', sha: 'def456' },
+                    html_url: 'https://github.com/acme/api/pull/12',
+                    mergeable_state: 'clean',
+                    number: 12,
+                    title: 'feat: add timeout job',
+                    updated_at: '2026-08-27T09:00:00Z',
+                },
+                '/repos/acme/api/pulls/12/reviews': [],
+                '/user': { id: 1, login: 'dev' },
+                'search/issues': {
+                    items: [
+                        {
+                            html_url: 'https://github.com/acme/api/pull/12',
+                            number: 12,
+                            repository_url:
+                                'https://api.github.com/repos/acme/api',
+                            title: 'feat: add timeout job',
+                            updated_at: '2026-08-27T09:00:00Z',
+                        },
+                    ],
+                    total_count: 1,
                 },
             })
         )
 
         const [row] = await gh.getMyMrs(TODAY)
         expect(row).toMatchObject({
-            pipeline: 'canceled',
             bucket: 'blocked',
+            pipeline: 'canceled',
         })
     })
 
@@ -266,58 +266,58 @@ describe('getMyMrs', () => {
             'github.com',
             't',
             routedFetch({
-                '/user': { id: 1, login: 'dev' },
-                'search/issues': {
-                    items: [
-                        {
-                            number: 1,
-                            title: 'with ci',
-                            html_url: 'u1',
-                            updated_at: '2026-08-27T09:00:00Z',
-                            repository_url:
-                                'https://api.github.com/repos/acme/web',
-                        },
-                        {
-                            number: 2,
-                            title: 'without ci',
-                            html_url: 'u2',
-                            updated_at: '2026-08-27T09:00:00Z',
-                            repository_url:
-                                'https://api.github.com/repos/acme/web',
-                        },
-                    ],
-                },
-                '/repos/acme/web/pulls/1/reviews': [],
-                '/repos/acme/web/pulls/2/reviews': [],
-                '/repos/acme/web/pulls/1': {
-                    number: 1,
-                    title: 'with ci',
-                    draft: false,
-                    html_url: 'u1',
-                    updated_at: '2026-08-27T09:00:00Z',
-                    head: { ref: 'a', sha: 'sha1' },
-                    base: { ref: 'main', repo: { id: 1 } },
-                },
-                '/repos/acme/web/pulls/2': {
-                    number: 2,
-                    title: 'without ci',
-                    draft: false,
-                    html_url: 'u2',
-                    updated_at: '2026-08-27T09:00:00Z',
-                    head: { ref: 'b', sha: 'sha2' },
-                    base: { ref: 'main', repo: { id: 1 } },
-                },
                 '/commits/sha1/check-runs': {
                     check_runs: [
                         {
+                            conclusion: 'success',
                             id: 1,
                             name: 'build',
                             status: 'completed',
-                            conclusion: 'success',
                         },
                     ],
                 },
                 '/commits/sha2/check-runs': { check_runs: [] },
+                '/repos/acme/web/pulls/1': {
+                    base: { ref: 'main', repo: { id: 1 } },
+                    draft: false,
+                    head: { ref: 'a', sha: 'sha1' },
+                    html_url: 'u1',
+                    number: 1,
+                    title: 'with ci',
+                    updated_at: '2026-08-27T09:00:00Z',
+                },
+                '/repos/acme/web/pulls/1/reviews': [],
+                '/repos/acme/web/pulls/2': {
+                    base: { ref: 'main', repo: { id: 1 } },
+                    draft: false,
+                    head: { ref: 'b', sha: 'sha2' },
+                    html_url: 'u2',
+                    number: 2,
+                    title: 'without ci',
+                    updated_at: '2026-08-27T09:00:00Z',
+                },
+                '/repos/acme/web/pulls/2/reviews': [],
+                '/user': { id: 1, login: 'dev' },
+                'search/issues': {
+                    items: [
+                        {
+                            html_url: 'u1',
+                            number: 1,
+                            repository_url:
+                                'https://api.github.com/repos/acme/web',
+                            title: 'with ci',
+                            updated_at: '2026-08-27T09:00:00Z',
+                        },
+                        {
+                            html_url: 'u2',
+                            number: 2,
+                            repository_url:
+                                'https://api.github.com/repos/acme/web',
+                            title: 'without ci',
+                            updated_at: '2026-08-27T09:00:00Z',
+                        },
+                    ],
+                },
             })
         )
 
@@ -338,20 +338,20 @@ describe('getMyMrs', () => {
                     JSON.stringify({
                         items: [
                             {
-                                number: 3,
-                                title: 'gone',
                                 html_url: 'u3',
-                                updated_at: '2026-08-27T09:00:00Z',
+                                number: 3,
                                 repository_url:
                                     'https://api.github.com/repos/acme/web',
+                                title: 'gone',
+                                updated_at: '2026-08-27T09:00:00Z',
                             },
                             {
-                                number: 4,
-                                title: 'still open',
                                 html_url: 'u4',
-                                updated_at: '2026-08-27T09:00:00Z',
+                                number: 4,
                                 repository_url:
                                     'https://api.github.com/repos/acme/web',
+                                title: 'still open',
+                                updated_at: '2026-08-27T09:00:00Z',
                             },
                         ],
                     }),
@@ -370,13 +370,13 @@ describe('getMyMrs', () => {
             if (url.includes('/repos/acme/web/pulls/4')) {
                 return new Response(
                     JSON.stringify({
+                        base: { ref: 'main', repo: { id: 1 } },
+                        draft: false,
+                        head: { ref: 'b', sha: 'sha4' },
+                        html_url: 'u4',
                         number: 4,
                         title: 'still open',
-                        draft: false,
-                        html_url: 'u4',
                         updated_at: '2026-08-27T09:00:00Z',
-                        head: { ref: 'b', sha: 'sha4' },
-                        base: { ref: 'main', repo: { id: 1 } },
                     }),
                     { status: 200 }
                 )
@@ -404,31 +404,31 @@ describe('getReviews', () => {
             'github.com',
             't',
             routedFetch({
+                '/reviews': [{ state: 'APPROVED', user: { login: 'dev' } }],
                 'search/issues': {
                     items: [
                         {
-                            number: 54,
-                            title: 'feat: balance inquiry',
                             html_url: 'https://github.com/acme/web/pull/54',
-                            updated_at: '2026-08-28T08:00:00Z',
+                            number: 54,
                             repository_url:
                                 'https://api.github.com/repos/acme/web',
+                            title: 'feat: balance inquiry',
+                            updated_at: '2026-08-28T08:00:00Z',
                             user: { login: 'teammate' },
                         },
                     ],
                 },
-                '/reviews': [{ state: 'APPROVED', user: { login: 'dev' } }],
             })
         )
 
         const [row] = await gh.getReviews(me, TODAY)
         expect(row).toMatchObject({
-            provider: 'github',
-            project: 'acme/web',
-            iid: 54,
+            approvedByMe: true,
             author: 'teammate',
             fresh: true,
-            approvedByMe: true,
+            iid: 54,
+            project: 'acme/web',
+            provider: 'github',
         })
     })
 
@@ -450,25 +450,25 @@ describe('getReviews', () => {
             'github.com',
             't',
             routedFetch({
+                '/reviews': [],
                 'search/issues': {
                     items: [
                         {
-                            number: 12,
-                            title: 'chore: bump deps',
                             html_url: 'u',
-                            updated_at: '2026-08-01T08:00:00Z',
+                            number: 12,
                             repository_url:
                                 'https://api.github.com/repos/acme/web',
+                            title: 'chore: bump deps',
+                            updated_at: '2026-08-01T08:00:00Z',
                             user: { login: 'teammate' },
                         },
                     ],
                 },
-                '/reviews': [],
             })
         )
 
         const [row] = await gh.getReviews(me, TODAY)
-        expect(row).toMatchObject({ fresh: false, approvedByMe: false })
+        expect(row).toMatchObject({ approvedByMe: false, fresh: false })
     })
 
     it('sorts the newest review request first', async () => {
@@ -476,29 +476,29 @@ describe('getReviews', () => {
             'github.com',
             't',
             routedFetch({
+                '/reviews': [],
                 'search/issues': {
                     items: [
                         {
-                            number: 1,
-                            title: 'older',
                             html_url: 'u',
-                            updated_at: '2026-08-25T08:00:00Z',
+                            number: 1,
                             repository_url:
                                 'https://api.github.com/repos/acme/web',
+                            title: 'older',
+                            updated_at: '2026-08-25T08:00:00Z',
                             user: { login: 'teammate' },
                         },
                         {
-                            number: 2,
-                            title: 'newer',
                             html_url: 'u',
-                            updated_at: '2026-08-27T08:00:00Z',
+                            number: 2,
                             repository_url:
                                 'https://api.github.com/repos/acme/web',
+                            title: 'newer',
+                            updated_at: '2026-08-27T08:00:00Z',
                             user: { login: 'teammate' },
                         },
                     ],
                 },
-                '/reviews': [],
             })
         )
 

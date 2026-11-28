@@ -1,4 +1,5 @@
 import type { ActivityEvent, StandupReport } from '../standup.types'
+import type { Strings } from './render.types'
 
 import {
     BUCKET_ORDER,
@@ -6,17 +7,9 @@ import {
     REF_PREFIX,
     STRINGS,
 } from './render.constants'
-import type { Strings } from './render.types'
-
-function eventLine(event: ActivityEvent): string {
-    const detail = event.commits
-        ? `${event.commitTitle || event.branch} (${event.commits} commit)`
-        : event.title || event.action
-    return `- \`${event.project}\` ${event.action} — ${detail}`
-}
 
 export function toMarkdown(report: StandupReport, lang = 'en'): string {
-    const base = STRINGS[lang] ?? STRINGS.en!
+    const base = STRINGS[lang] ?? STRINGS.en
     const t: Strings = {
         ...base,
         ...(PROVIDER_STRINGS[report.provider][lang] ?? {}),
@@ -85,4 +78,11 @@ export function toMarkdown(report: StandupReport, lang = 'en'): string {
     }
 
     return `${out.join('\n').trimEnd()}\n`
+}
+
+function eventLine(event: ActivityEvent): string {
+    const detail = event.commits
+        ? `${event.commitTitle || event.branch} (${event.commits} commit)`
+        : event.title || event.action
+    return `- \`${event.project}\` ${event.action} — ${detail}`
 }

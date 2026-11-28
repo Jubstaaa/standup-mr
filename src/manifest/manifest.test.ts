@@ -1,9 +1,8 @@
+import { afterEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-
-import { afterEach, describe, expect, it } from 'bun:test'
 
 import { findPackageRoot, packageVersion } from './manifest'
 
@@ -17,7 +16,7 @@ function scratch(): string {
 
 afterEach(() => {
     while (temps.length > 0)
-        rmSync(temps.pop()!, { recursive: true, force: true })
+        rmSync(temps.pop()!, { force: true, recursive: true })
 })
 
 describe('findPackageRoot', () => {

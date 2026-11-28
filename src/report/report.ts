@@ -1,9 +1,14 @@
-import { isoDay, label, previousActiveDays } from '../dates/dates'
-import { MS_PER_DAY } from '../dates/dates.constants'
 import type { Provider } from '../providers/base/base.types'
 import type { StandupReport } from '../standup.types'
 
+import { isoDay, label, previousActiveDays } from '../dates/dates'
+import { MS_PER_DAY } from '../dates/dates.constants'
 import { LOOKBACK_DAYS } from './report.constants'
+
+export interface ReportCollectOptions {
+    lang?: string | undefined
+    providerImpl: Provider
+}
 
 export async function buildReport(
     provider: Provider,
@@ -23,9 +28,9 @@ export async function buildReport(
 
     const previousDays = days.map(({ date, gapDays }) => ({
         date,
-        label: label(new Date(`${date}T00:00:00`), lang),
-        gapDays,
         events: events.filter(e => e.at.slice(0, 10) === date),
+        gapDays,
+        label: label(new Date(`${date}T00:00:00`), lang),
     }))
 
     const todayEvents = events.filter(e => e.at.slice(0, 10) === isoDay(today))
@@ -37,27 +42,19 @@ export async function buildReport(
     ])
 
     return {
-        provider: provider.kind,
-        user: identity.username,
-        today: { date: isoDay(today), label: label(today, lang) },
-        previousDays,
-        todayEvents,
-        myMrs,
-        reviews,
-        reviewPendingCount: reviews.filter(r => !r.approvedByMe).length,
         blockers,
+        myMrs,
+        previousDays,
+        provider: provider.kind,
+        reviewPendingCount: reviews.filter(r => !r.approvedByMe).length,
+        reviews,
+        today: { date: isoDay(today), label: label(today, lang) },
+        todayEvents,
+        user: identity.username,
         warnings: provider.warnings?.() ?? [],
     }
 }
 
-export interface ReportCollectOptions {
-    lang?: string
-    providerImpl: Provider
-}
-
-// Today's report from an already-built provider. Finding a provider from the
-// environment or a gh / glab session is the local CLI's job (providers/select),
-// so a server can import this without pulling that discovery in.
 export async function collect(
     options: ReportCollectOptions
 ): Promise<StandupReport> {

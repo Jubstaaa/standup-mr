@@ -64,15 +64,38 @@ const pushes = Array.from({ length: 40 }, (_, i) =>
 )
 
 const REPORT: StandupReport = {
-    warnings: [],
-    provider: 'gitlab',
-    user: 'ilker.balcilar',
-    today: { date: '2026-10-12', label: 'Monday, 12 October' },
+    blockers: [
+        {
+            errors: [
+                'GET https://registry.example.com/@altpay/joyport-1.0.1.tgz - 404',
+                'npm ERR! second line',
+            ],
+            job: 'quality',
+            mr: 6,
+            project: 'altpay/joyport-mobile',
+            provider: 'gitlab',
+            stage: 'test',
+            title: 'MR 6',
+            url: 'https://git.example.com/altpay/joyport-mobile/-/jobs/1',
+        },
+    ],
+    myMrs: [
+        mr('altpay/superface', 4, 'ready'),
+        mr('altpay/superface', 3, 'ready'),
+        mr('altpay/superface', 2, 'ready'),
+        mr('altpay/superface', 1, 'ready'),
+        mr('altpay/superui', 114, 'ready'),
+        mr(PANEL, 205, 'ready', {
+            branch: 'feat/pos-receipts',
+            title: 'feat(pos-receipts): render raw response with json viewer',
+        }),
+        mr('altpay/joyport-mobile', 6, 'blocked', { pipeline: 'failed' }),
+        ...[10, 11, 12, 13].map(iid => mr(PANEL, iid, 'draft')),
+        ...[20, 21, 22, 23, 24].map(iid => mr(PANEL, iid, 'stale')),
+    ],
     previousDays: [
         {
             date: '2026-10-09',
-            gapDays: 3,
-            label: 'Friday, 9 October',
             events: [
                 ...pushes,
                 event({
@@ -121,47 +144,24 @@ const REPORT: StandupReport = {
                     commitTitle: 'more wip',
                 }),
             ],
+            gapDays: 3,
+            label: 'Friday, 9 October',
         },
     ],
+    provider: 'gitlab',
+    reviewPendingCount: 9,
+    reviews: [],
+    today: { date: '2026-10-12', label: 'Monday, 12 October' },
     todayEvents: [
         event({
             at: '2026-10-12T09:00',
+            branch: 'x',
             commits: 1,
             commitTitle: 'today push',
-            branch: 'x',
         }),
     ],
-    myMrs: [
-        mr('altpay/superface', 4, 'ready'),
-        mr('altpay/superface', 3, 'ready'),
-        mr('altpay/superface', 2, 'ready'),
-        mr('altpay/superface', 1, 'ready'),
-        mr('altpay/superui', 114, 'ready'),
-        mr(PANEL, 205, 'ready', {
-            branch: 'feat/pos-receipts',
-            title: 'feat(pos-receipts): render raw response with json viewer',
-        }),
-        mr('altpay/joyport-mobile', 6, 'blocked', { pipeline: 'failed' }),
-        ...[10, 11, 12, 13].map(iid => mr(PANEL, iid, 'draft')),
-        ...[20, 21, 22, 23, 24].map(iid => mr(PANEL, iid, 'stale')),
-    ],
-    blockers: [
-        {
-            errors: [
-                'GET https://registry.example.com/@altpay/joyport-1.0.1.tgz - 404',
-                'npm ERR! second line',
-            ],
-            job: 'quality',
-            mr: 6,
-            project: 'altpay/joyport-mobile',
-            provider: 'gitlab',
-            stage: 'test',
-            title: 'MR 6',
-            url: 'https://git.example.com/altpay/joyport-mobile/-/jobs/1',
-        },
-    ],
-    reviewPendingCount: 9,
-    reviews: [],
+    user: 'ilker.balcilar',
+    warnings: [],
 }
 
 describe('toChatDigest', () => {
@@ -222,9 +222,9 @@ describe('toChatDigest', () => {
     it('omits empty sections', () => {
         const quiet = toChatDigest({
             ...REPORT,
-            previousDays: [],
-            myMrs: [],
             blockers: [],
+            myMrs: [],
+            previousDays: [],
             reviewPendingCount: 0,
         })
         expect(quiet).toBe(

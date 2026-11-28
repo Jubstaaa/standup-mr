@@ -20,7 +20,7 @@ export interface RawJob {
 
 export interface RawMr {
     author: { name: string }
-    detailed_merge_status?: string | null
+    detailed_merge_status?: null | string
     draft: boolean
     iid: number
     project_id: number

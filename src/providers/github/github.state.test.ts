@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'bun:test'
 
+import type { CheckRun, PullReview } from './github.types'
+
 import {
     approvedBy,
     countChangesRequested,
     normalizeChecks,
 } from './github.state'
-import type { CheckRun, PullReview } from './github.types'
 
 function check(overrides: Partial<CheckRun> = {}): CheckRun {
     return {
+        conclusion: 'success',
         id: 1,
         name: 'build',
         status: 'completed',
-        conclusion: 'success',
         ...overrides,
     }
 }
@@ -30,7 +31,7 @@ describe('normalizeChecks', () => {
     })
 
     it('reports failed and keeps the failing check id', () => {
-        const runs = [check(), check({ id: 42, conclusion: 'failure' })]
+        const runs = [check(), check({ conclusion: 'failure', id: 42 })]
         expect(normalizeChecks(runs)).toEqual({
             pipeline: 'failed',
             pipelineId: 42,
@@ -58,7 +59,7 @@ describe('normalizeChecks', () => {
     it('reports running while any check is still going', () => {
         const runs = [
             check(),
-            check({ id: 2, status: 'in_progress', conclusion: null }),
+            check({ conclusion: null, id: 2, status: 'in_progress' }),
         ]
         expect(normalizeChecks(runs)).toEqual({
             pipeline: 'running',
@@ -68,14 +69,14 @@ describe('normalizeChecks', () => {
 
     it('prefers failed over running', () => {
         const runs = [
-            check({ id: 2, status: 'in_progress', conclusion: null }),
-            check({ id: 3, conclusion: 'failure' }),
+            check({ conclusion: null, id: 2, status: 'in_progress' }),
+            check({ conclusion: 'failure', id: 3 }),
         ]
         expect(normalizeChecks(runs).pipeline).toBe('failed')
     })
 
     it('reports canceled when nothing failed but something was cancelled', () => {
-        const runs = [check(), check({ id: 2, conclusion: 'cancelled' })]
+        const runs = [check(), check({ conclusion: 'cancelled', id: 2 })]
         expect(normalizeChecks(runs)).toEqual({
             pipeline: 'canceled',
             pipelineId: null,
@@ -85,8 +86,8 @@ describe('normalizeChecks', () => {
     it('reports success when everything passed, was neutral or was skipped', () => {
         const runs = [
             check(),
-            check({ id: 2, conclusion: 'neutral' }),
-            check({ id: 3, conclusion: 'skipped' }),
+            check({ conclusion: 'neutral', id: 2 }),
+            check({ conclusion: 'skipped', id: 3 }),
         ]
         expect(normalizeChecks(runs)).toEqual({
             pipeline: 'success',

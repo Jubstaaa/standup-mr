@@ -2,10 +2,10 @@ export { classify, markMissingPipelines } from './buckets/buckets'
 export { STALE_DAYS } from './buckets/buckets.constants'
 export {
     ConfigError,
-    GITHUB_LABELS,
-    GITLAB_LABELS,
     ghHosts,
     ghToken,
+    GITHUB_LABELS,
+    GITLAB_LABELS,
     glabHosts,
     glabToken,
     parseGlabHosts,
@@ -18,16 +18,16 @@ export { isoDay, label, localAt, previousActiveDays } from './dates/dates'
 export { inferWebhookKind, postWebhook } from './notify/notify'
 export type { Provider } from './providers/base/base.types'
 export {
-    DIAGNOSIS_UNAVAILABLE,
     degradable,
+    DIAGNOSIS_UNAVAILABLE,
     undiagnosed,
 } from './providers/base/diagnosis'
 export {
     ApiError,
-    RETRY_ATTEMPTS,
-    RETRY_BACKOFF_MS,
     assertUsable,
     buildUrl,
+    RETRY_ATTEMPTS,
+    RETRY_BACKOFF_MS,
     sendWithRetry,
     unreachable,
 } from './providers/base/http'
@@ -47,5 +47,5 @@ export { toChatDigest } from './render/digest'
 export { toMarkdown } from './render/render'
 export { buildReport } from './report/report'
 export { readStandupSkillBody } from './skill/skill'
-export { extractErrors } from './trace/trace'
 export type * from './standup.types'
+export { extractErrors } from './trace/trace'

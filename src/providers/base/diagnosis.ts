@@ -12,13 +12,13 @@ export function degradable(cause: unknown): cause is ApiError {
 
 export function undiagnosed(mr: MergeRequest, cause: ApiError): Blocker {
     return {
-        provider: mr.provider,
-        project: mr.project,
-        mr: mr.iid,
-        title: mr.title,
-        job: UNKNOWN,
-        stage: UNKNOWN,
-        url: mr.url,
         errors: [`${DIAGNOSIS_UNAVAILABLE}: ${cause.message}`],
+        job: UNKNOWN,
+        mr: mr.iid,
+        project: mr.project,
+        provider: mr.provider,
+        stage: UNKNOWN,
+        title: mr.title,
+        url: mr.url,
     }
 }

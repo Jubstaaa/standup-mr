@@ -22,16 +22,16 @@ interface Overrides {
 
 function fakeProvider(overrides: Overrides = {}): Provider {
     return {
-        kind: 'gitlab',
-        getIdentity: async () => ({ id: 1, username: 'dev' }),
+        getBlockers: async () => overrides.blockers ?? [],
         getEvents: async () => overrides.events ?? [],
+        getIdentity: async () => ({ id: 1, username: 'dev' }),
         getMyMrs: async () => overrides.mrs ?? [],
         getReviews: async () => overrides.reviews ?? [],
-        getBlockers: async () => overrides.blockers ?? [],
+        kind: 'gitlab',
     }
 }
 
-const event = (at: string) => ({ at, action: 'pushed to' }) as ActivityEvent
+const event = (at: string) => ({ action: 'pushed to', at }) as ActivityEvent
 
 describe('buildReport warnings', () => {
     it('carries the provider warnings in the report', async () => {
@@ -90,9 +90,9 @@ describe('buildReport', () => {
         const report = await buildReport(
             fakeProvider({
                 reviews: [
-                    { iid: 45, approvedByMe: true },
-                    { iid: 51, approvedByMe: true },
-                    { iid: 54, approvedByMe: false },
+                    { approvedByMe: true, iid: 45 },
+                    { approvedByMe: true, iid: 51 },
+                    { approvedByMe: false, iid: 54 },
                 ] as Review[],
             }),
             TODAY
@@ -147,8 +147,8 @@ describe('collect', () => {
     })
 
     it('passes the language through', async () => {
-        const en = await collect({ providerImpl: fakeProvider(), lang: 'en' })
-        const tr = await collect({ providerImpl: fakeProvider(), lang: 'tr' })
+        const en = await collect({ lang: 'en', providerImpl: fakeProvider() })
+        const tr = await collect({ lang: 'tr', providerImpl: fakeProvider() })
 
         expect(en.today.label).not.toBe(tr.today.label)
     })

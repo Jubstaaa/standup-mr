@@ -1,6 +1,5 @@
-import { randomBytes } from 'node:crypto'
-
 import { beforeEach, describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
 
 import type { NewAccount } from '../accounts/accounts.types'
 
@@ -17,14 +16,14 @@ beforeEach(() => {
 
 function account(overrides: Partial<NewAccount> = {}): NewAccount {
     return {
-        connectionId,
-        provider: 'github',
-        host: 'github.com',
-        username: 'ilker',
-        source: 'oauth',
         accessToken: 'access',
-        refreshToken: 'refresh',
+        connectionId,
         expiresAt: 100,
+        host: 'github.com',
+        provider: 'github',
+        refreshToken: 'refresh',
+        source: 'oauth',
+        username: 'ilker',
         ...overrides,
     }
 }
@@ -43,11 +42,11 @@ describe('AccountRepository', () => {
         const first = store.accounts.add(account())
         const second = store.accounts.add(
             account({
-                username: 'other',
-                source: 'pat',
                 accessToken: 'pat',
-                refreshToken: null,
                 expiresAt: null,
+                refreshToken: null,
+                source: 'pat',
+                username: 'other',
             })
         )
 
@@ -55,17 +54,17 @@ describe('AccountRepository', () => {
         expect(store.accounts.list(connectionId)).toEqual([
             {
                 ...first,
-                username: 'other',
-                source: 'pat',
                 accessToken: 'pat',
-                refreshToken: null,
                 expiresAt: null,
+                refreshToken: null,
+                source: 'pat',
+                username: 'other',
             },
         ])
     })
 
     test('lists accounts by provider, then host', () => {
-        store.accounts.add(account({ provider: 'gitlab', host: 'gitlab.com' }))
+        store.accounts.add(account({ host: 'gitlab.com', provider: 'gitlab' }))
         store.accounts.add(account({ host: 'z.example.com' }))
         store.accounts.add(account())
         expect(
@@ -83,13 +82,13 @@ describe('AccountRepository', () => {
         const { id } = store.accounts.add(account())
         store.accounts.updateTokens(id, {
             accessToken: 'new',
-            refreshToken: null,
             expiresAt: 200,
+            refreshToken: null,
         })
         expect(store.accounts.list(connectionId)[0]).toMatchObject({
             accessToken: 'new',
-            refreshToken: 'refresh',
             expiresAt: 200,
+            refreshToken: 'refresh',
         })
     })
 
@@ -105,8 +104,8 @@ describe('AccountRepository', () => {
         expect(() =>
             store.accounts.updateTokens('missing', {
                 accessToken: 'a',
-                refreshToken: null,
                 expiresAt: null,
+                refreshToken: null,
             })
         ).toThrow(/missing/)
     })
@@ -125,8 +124,8 @@ describe('AccountRepository', () => {
         store.accounts.claimRefresh(id, 0, 1_000)
         store.accounts.updateTokens(id, {
             accessToken: 'a',
-            refreshToken: null,
             expiresAt: null,
+            refreshToken: null,
         })
         expect(store.accounts.claimRefresh(id, 10, 1_010)).toBe(true)
     })

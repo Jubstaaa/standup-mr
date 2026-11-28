@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'bun:test'
 
-import * as api from './index'
 import type {
     ActiveDay,
     ActivityEvent,
@@ -17,32 +16,28 @@ import type {
     StandupReport,
 } from './index'
 
-// The package entry point is a public contract: swapping an internal for a
-// library must not drop, rename or re-shape what consumers import. A change
-// here is a deliberate API change and belongs in the changelog.
+import * as api from './index'
+
 const EXPECTED_RUNTIME_API = {
     ApiError: 'class/2',
-    ConfigError: 'class/1',
-    DIAGNOSIS_UNAVAILABLE: 'string',
-    GITHUB_LABELS: 'object',
-    GITLAB_LABELS: 'object',
-    GitHubProvider: 'class/2',
-    GitLabProvider: 'class/2',
-    RETRY_ATTEMPTS: 'number',
-    RETRY_BACKOFF_MS: 'object',
-    STALE_DAYS: 'number',
     approvedBy: 'function/2',
     assertUsable: 'function/2',
     buildReport: 'function/2',
     buildUrl: 'function/3',
     chooseKind: 'function/0',
     classify: 'function/2',
+    ConfigError: 'class/1',
     connect: 'function/0',
     countChangesRequested: 'function/1',
     degradable: 'function/1',
+    DIAGNOSIS_UNAVAILABLE: 'string',
     extractErrors: 'function/1',
     ghHosts: 'function/0',
     ghToken: 'function/1',
+    GITHUB_LABELS: 'object',
+    GitHubProvider: 'class/2',
+    GITLAB_LABELS: 'object',
+    GitLabProvider: 'class/2',
     glabHosts: 'function/0',
     glabToken: 'function/1',
     inferWebhookKind: 'function/1',
@@ -61,7 +56,10 @@ const EXPECTED_RUNTIME_API = {
     repoFromUrl: 'function/1',
     resolveHost: 'function/3',
     resolveToken: 'function/4',
+    RETRY_ATTEMPTS: 'number',
+    RETRY_BACKOFF_MS: 'object',
     sendWithRetry: 'function/4',
+    STALE_DAYS: 'number',
     toChatDigest: 'function/1',
     toChatText: 'function/2',
     toMarkdown: 'function/1',
@@ -92,7 +90,6 @@ describe('package entry point', () => {
     })
 
     it('exports every public type', () => {
-        // Compile-time check: typecheck fails if a type export disappears.
         type PublicTypes = [
             ActiveDay,
             ActivityEvent,

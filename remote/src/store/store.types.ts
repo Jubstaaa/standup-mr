@@ -1,37 +1,22 @@
 import type { WebhookKind } from '../../../src/notify/notify.types'
 import type { ProviderKind } from '../../../src/standup.types'
 
-export interface Webhook {
-    kind: WebhookKind
-    url: string
-}
-
-// days is a cron day-of-week list (0 is Sunday), time is HH:MM in timezone.
-export interface ScheduleSettings {
-    days: string
-    time: string
-    timezone: string
-}
-
-export interface Schedule extends ScheduleSettings {
-    connectionId: string
-    lastError: string | null
-    lastSentAt: number | null
-    lastWarning: string | null
-    nextRunAt: number
-}
-
-export interface PendingAuthorization {
-    id: string
+export interface AuthCode {
     clientId: string
     codeChallenge: string
     connectionId: string
-    createdAt: number
-    finishedRedirect: string | null
+    expiresAt: number
     redirectUri: string
-    resource: string | null
+    resource: null | string
     scopes: string[]
-    state: string | null
+}
+
+export interface Instance {
+    clientId: string
+    clientSecret: string
+    host: string
+    kind: ProviderKind
+    verifiedAt: null | number
 }
 
 export interface NewPending {
@@ -40,19 +25,36 @@ export interface NewPending {
     codeChallenge: string
     pendingId: string
     redirectUri: string
-    resource: string | null
+    resource: null | string
     scopes: string[]
-    state: string | null
+    state: null | string
 }
 
-export interface AuthCode {
+export interface PendingAuthorization {
     clientId: string
     codeChallenge: string
     connectionId: string
-    expiresAt: number
+    createdAt: number
+    finishedRedirect: null | string
+    id: string
     redirectUri: string
-    resource: string | null
+    resource: null | string
     scopes: string[]
+    state: null | string
+}
+
+export interface Schedule extends ScheduleSettings {
+    connectionId: string
+    lastError: null | string
+    lastSentAt: null | number
+    lastWarning: null | string
+    nextRunAt: number
+}
+
+export interface ScheduleSettings {
+    days: string
+    time: string
+    timezone: string
 }
 
 export interface StoredToken {
@@ -61,9 +63,9 @@ export interface StoredToken {
     expiresAt: number
     family: string
     kind: 'access' | 'refresh'
-    resource: string | null
+    resource: null | string
     scopes: string[]
-    usedAt: number | null
+    usedAt: null | number
 }
 
 export interface UpstreamLogin {
@@ -73,12 +75,7 @@ export interface UpstreamLogin {
     pending: PendingAuthorization
 }
 
-// An OAuth application a connection registered on a self-hosted GitLab or
-// GitHub Enterprise; only that connection signs in through it.
-export interface Instance {
-    clientId: string
-    clientSecret: string
-    host: string
-    kind: ProviderKind
-    verifiedAt: number | null
+export interface Webhook {
+    kind: WebhookKind
+    url: string
 }

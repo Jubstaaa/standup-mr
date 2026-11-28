@@ -1,10 +1,10 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { ToolCallback } from '@modelcontextprotocol/sdk/server/mcp.js'
+
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
 import { packageVersion } from '../manifest/manifest'
 import { readStandupSkillBody } from '../skill/skill'
-
 import {
     INSTRUCTIONS_TOOL_ANNOTATIONS,
     INSTRUCTIONS_TOOL_DESCRIPTION,
@@ -18,23 +18,20 @@ import {
     STANDUP_TOOL_TITLE,
 } from './mcp-tools.constants'
 
-// A type alias, not an interface: only an alias is assignable to the SDK's
-// CallToolResult, which carries an index signature.
-export type ToolResult = {
-    content: Array<{ type: 'text'; text: string }>
+export interface ToolResult {
+    [key: string]: unknown
+    content: { text: string; type: 'text' }[]
     isError?: true
 }
 
-export function text(body: string): ToolResult {
-    return { content: [{ type: 'text' as const, text: body }] }
-}
-
 export function failure(body: string): ToolResult {
-    return { content: [{ type: 'text' as const, text: body }], isError: true }
+    return { content: [{ text: body, type: 'text' as const }], isError: true }
 }
 
-// The URL parser must hand a bare host[:port] back unchanged, so no scheme,
-// path, credentials, query or fragment can ride along into the API URL.
+export function text(body: string): ToolResult {
+    return { content: [{ text: body, type: 'text' as const }] }
+}
+
 function isBareHost(value: string): boolean {
     try {
         return new URL(`https://${value}`).host === value.toLowerCase()
@@ -44,8 +41,7 @@ function isBareHost(value: string): boolean {
 }
 
 export const HOST_SCHEMA = z.string().max(253).refine(isBareHost, {
-    message:
-        'Pass a bare host such as gitlab.example.com, without a scheme or path.',
+    error: 'Pass a bare host such as gitlab.example.com, without a scheme or path.',
 })
 
 export const LANG_ARG_SCHEMA = z
@@ -67,8 +63,10 @@ export const POST_TEXT_ARG_SCHEMA = z
             'get_standup_data.'
     )
 
-export async function runInstructionsTool(): Promise<ToolResult> {
-    return text(readStandupSkillBody())
+export function runInstructionsTool(): Promise<ToolResult> {
+    return new Promise(resolve => {
+        resolve(text(readStandupSkillBody()))
+    })
 }
 
 const STANDUP_PROMPT_SCHEMA = {
@@ -80,39 +78,6 @@ const STANDUP_PROMPT_SCHEMA = {
         ),
 }
 
-function standupPrompt(args: { account?: string }) {
-    const account = args.account?.trim()
-    const which = account
-        ? ` Read the ${account} account (pass it as provider or host).`
-        : ''
-    return {
-        messages: [
-            {
-                role: 'user' as const,
-                content: {
-                    type: 'text' as const,
-                    text:
-                        'Write my standup note. First call get_note_instructions and ' +
-                        'follow its rules, then call get_standup_data.' +
-                        which +
-                        ' If several accounts are linked and I did not say which, ask me. ' +
-                        "Write the note in the language I'm using. Do not post it anywhere " +
-                        'unless I ask.',
-                },
-            },
-        ],
-    }
-}
-
-interface ToolDefinition<Shape extends z.ZodRawShape> {
-    description: string
-    inputSchema: Shape
-    run: ToolCallback<Shape>
-}
-
-// The local stdio server and the remote connector differ only in how they
-// collect and where they post; names, titles, hints, the rules tool and the
-// prompt stay identical so a client sees one product.
 export interface StandupServerTools<
     StandupShape extends z.ZodRawShape = z.ZodRawShape,
     PostShape extends z.ZodRawShape = z.ZodRawShape,
@@ -121,23 +86,29 @@ export interface StandupServerTools<
     standup: ToolDefinition<StandupShape>
 }
 
+interface ToolDefinition<Shape extends z.ZodRawShape> {
+    description: string
+    inputSchema: Shape
+    run: ToolCallback<Shape>
+}
+
 export function createStandupServer<
     StandupShape extends z.ZodRawShape,
     PostShape extends z.ZodRawShape,
 >(tools: StandupServerTools<StandupShape, PostShape>): McpServer {
     const server = new McpServer({
+        icons: SERVER_ICONS,
         name: 'standup-mr',
         version: packageVersion(import.meta.url),
-        icons: SERVER_ICONS,
     })
 
     server.registerTool(
         'get_standup_data',
         {
-            title: STANDUP_TOOL_TITLE,
+            annotations: STANDUP_TOOL_ANNOTATIONS,
             description: tools.standup.description,
             inputSchema: tools.standup.inputSchema,
-            annotations: STANDUP_TOOL_ANNOTATIONS,
+            title: STANDUP_TOOL_TITLE,
         },
         tools.standup.run
     )
@@ -145,10 +116,10 @@ export function createStandupServer<
     server.registerTool(
         'post_standup_note',
         {
-            title: POST_TOOL_TITLE,
+            annotations: POST_TOOL_ANNOTATIONS,
             description: tools.post.description,
             inputSchema: tools.post.inputSchema,
-            annotations: POST_TOOL_ANNOTATIONS,
+            title: POST_TOOL_TITLE,
         },
         tools.post.run
     )
@@ -156,9 +127,9 @@ export function createStandupServer<
     server.registerTool(
         'get_note_instructions',
         {
-            title: INSTRUCTIONS_TOOL_TITLE,
-            description: INSTRUCTIONS_TOOL_DESCRIPTION,
             annotations: INSTRUCTIONS_TOOL_ANNOTATIONS,
+            description: INSTRUCTIONS_TOOL_DESCRIPTION,
+            title: INSTRUCTIONS_TOOL_TITLE,
         },
         async () => await runInstructionsTool()
     )
@@ -166,12 +137,36 @@ export function createStandupServer<
     server.registerPrompt(
         'standup',
         {
-            title: STANDUP_PROMPT_TITLE,
-            description: STANDUP_PROMPT_DESCRIPTION,
             argsSchema: STANDUP_PROMPT_SCHEMA,
+            description: STANDUP_PROMPT_DESCRIPTION,
+            title: STANDUP_PROMPT_TITLE,
         },
         args => standupPrompt(args)
     )
 
     return server
+}
+
+function standupPrompt(args: { account?: string | undefined }) {
+    const account = args.account?.trim()
+    const which = account
+        ? ` Read the ${account} account (pass it as provider or host).`
+        : ''
+    return {
+        messages: [
+            {
+                content: {
+                    text:
+                        'Write my standup note. First call get_note_instructions and ' +
+                        'follow its rules, then call get_standup_data.' +
+                        which +
+                        ' If several accounts are linked and I did not say which, ask me. ' +
+                        "Write the note in the language I'm using. Do not post it anywhere " +
+                        'unless I ask.',
+                    type: 'text' as const,
+                },
+                role: 'user' as const,
+            },
+        ],
+    }
 }

@@ -1,6 +1,5 @@
-import type { Server } from 'node:http'
-
 import type { Express } from 'express'
+import type { Server } from 'node:http'
 
 import { errorMessage } from '../errors/errors'
 
@@ -12,8 +11,6 @@ export interface ShutdownDeps {
     timeoutMs: number
 }
 
-// A port that cannot be bound must end the process with a failure, or the
-// container keeps running without serving anything and reports success.
 export function listen(
     app: Express,
     port: number,
@@ -32,10 +29,6 @@ export function listen(
     return server
 }
 
-// Stops taking requests and lets a scheduled run finish before the
-// database closes under it. A shutdown that hangs (a stuck run, a client
-// holding a connection open) is cut off so the orchestrator is not left
-// waiting for its own kill timeout.
 export async function shutdown(deps: ShutdownDeps): Promise<void> {
     const forced = setTimeout(() => {
         console.error(
@@ -45,7 +38,9 @@ export async function shutdown(deps: ShutdownDeps): Promise<void> {
     }, deps.timeoutMs)
     forced.unref()
     const serverClosed = new Promise<void>(resolve => {
-        deps.server.close(() => resolve())
+        deps.server.close(() => {
+            resolve()
+        })
         deps.server.closeIdleConnections()
     })
     try {
@@ -53,8 +48,6 @@ export async function shutdown(deps: ShutdownDeps): Promise<void> {
         await serverClosed
         deps.closeStore()
     } catch (error) {
-        // Exiting 0 here would tell the orchestrator a clean stop happened
-        // while the database may not have been closed.
         console.error(`shutdown failed: ${errorMessage(error)}`)
         clearTimeout(forced)
         deps.exit(1)

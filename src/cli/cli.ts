@@ -9,14 +9,7 @@ import { connect } from '../providers/select'
 import { toMarkdown } from '../render/render'
 import { buildReport } from '../report/report'
 import { readStandupSkillBody } from '../skill/skill'
-
 import { USAGE } from './cli.constants'
-
-async function readStdin(): Promise<string> {
-    const chunks: Buffer[] = []
-    for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk))
-    return Buffer.concat(chunks).toString('utf8')
-}
 
 export async function main(argv: string[]): Promise<number> {
     const [command, ...rest] = argv
@@ -31,11 +24,11 @@ export async function main(argv: string[]): Promise<number> {
             const { values } = parseArgs({
                 args: rest,
                 options: {
-                    provider: { type: 'string' },
                     host: { type: 'string' },
+                    lang: { default: 'en', type: 'string' },
+                    markdown: { default: false, type: 'boolean' },
+                    provider: { type: 'string' },
                     token: { type: 'string' },
-                    lang: { type: 'string', default: 'en' },
-                    markdown: { type: 'boolean', default: false },
                 },
             })
 
@@ -64,12 +57,10 @@ export async function main(argv: string[]): Promise<number> {
                             { type: 'string' as const },
                         ])
                     ),
-                    text: { type: 'string', default: '-' },
+                    text: { default: '-', type: 'string' },
                 },
             })
 
-            // parseArgs cannot type options built from a list, so read the urls back
-            // through one narrow assertion rather than one per flag.
             const urls = values as Record<string, string | undefined>
             const kind = WEBHOOK_KINDS.find(candidate => urls[candidate])
             if (!kind) {
@@ -79,7 +70,11 @@ export async function main(argv: string[]): Promise<number> {
                 process.stderr.write(`Pass one of: ${flags}.\n`)
                 return 1
             }
-            const url = urls[kind]!
+            const url = urls[kind]
+            if (!url) {
+                process.stderr.write(`Pass --${kind} URL.\n`)
+                return 1
+            }
 
             const text = values.text === '-' ? await readStdin() : values.text
             if (!text.trim()) {
@@ -92,7 +87,6 @@ export async function main(argv: string[]): Promise<number> {
         }
 
         if (command === 'mcp') {
-            // Loaded on demand so the other commands never pay for the MCP SDK.
             const { main: startMcpServer } = await import('../../mcp/server')
             await startMcpServer()
             return 0
@@ -113,6 +107,14 @@ export async function main(argv: string[]): Promise<number> {
         process.stderr.write(`${message}\n`)
         return 1
     }
+}
+
+async function readStdin(): Promise<string> {
+    const chunks: Buffer[] = []
+    for await (const chunk of process.stdin as AsyncIterable<Buffer>) {
+        chunks.push(chunk)
+    }
+    return Buffer.concat(chunks).toString('utf8')
 }
 
 const entry = process.argv[1]

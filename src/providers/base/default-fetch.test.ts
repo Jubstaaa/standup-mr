@@ -4,12 +4,10 @@ import { postWebhook } from '../../notify/notify'
 import { GitHubProvider } from '../github/github'
 import { GitLabProvider } from '../gitlab/gitlab'
 
-// Without a fetchImpl every outbound call must still carry a timeout signal,
-// or a stalled host hangs the CLI and the MCP tool call.
 function captureSignals() {
-    const signals: Array<AbortSignal | null | undefined> = []
+    const signals: (AbortSignal | null | undefined)[] = []
     const spy = spyOn(globalThis, 'fetch').mockImplementation((async (
-        _url: string | URL | Request,
+        _url: Request | string | URL,
         init?: RequestInit
     ) => {
         signals.push(init?.signal)

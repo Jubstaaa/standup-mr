@@ -1,6 +1,7 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import type { PendingAuthorization } from './store.types'
 
 import { Store } from './store'
 import { CODE_TTL_MS, PENDING_TTL_MS } from './store.constants'
@@ -10,11 +11,10 @@ import {
     removeStoresOnDisk,
     startConnection,
 } from './store.fixtures'
-import type { PendingAuthorization } from './store.types'
 
 afterEach(removeStoresOnDisk)
 
-const APP = { kind: 'gitlab', host: 'git.example.com' } as const
+const APP = { host: 'git.example.com', kind: 'gitlab' } as const
 
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback?code=c'
 
@@ -81,7 +81,7 @@ describe('upstream login', () => {
                 BROWSER_SECRET,
                 1_000
             )
-        ).toEqual({ pending, codeVerifier: 'verifier', ...APP })
+        ).toEqual({ codeVerifier: 'verifier', pending, ...APP })
         expect(
             store.authorizations.takeUpstreamLogin(
                 'state',

@@ -1,19 +1,7 @@
 import { renderDocument, SOURCE_URL } from '../connect/connect-page'
-
 import { CONTACT_EMAIL, ISSUES_URL, POLICY_UPDATED } from './pages.constants'
 
 const CONTACT = `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`
-
-function article(title: string, body: string): string {
-    return renderDocument(
-        `${title} · standup-mr`,
-        `<article class="prose">
-            <p class="back"><a href="/">standup-mr</a></p>
-            <h1>${title}</h1>
-            ${body}
-        </article>`
-    )
-}
 
 export function renderPrivacyPage(): string {
     return article(
@@ -73,5 +61,16 @@ export function renderSupportPage(): string {
 
         <h2>Data</h2>
         <p>See the <a href="/privacy">privacy policy</a> for what is stored and how to delete it.</p>`
+    )
+}
+
+function article(title: string, body: string): string {
+    return renderDocument(
+        `${title} · standup-mr`,
+        `<article class="prose">
+            <p class="back"><a href="/">standup-mr</a></p>
+            <h1>${title}</h1>
+            ${body}
+        </article>`
     )
 }

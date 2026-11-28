@@ -8,26 +8,21 @@ const optional = z
     .transform(value => value || undefined)
 
 const envSchema = z.object({
-    PUBLIC_URL: z.url(),
-    PORT: z.coerce.number().int().positive().default(3000),
+    BLOCKED_ADDRESSES: z.string().default(''),
     DATABASE_PATH: z.string().default('/data/standup.db'),
     ENCRYPTION_KEY: z
         .base64()
         .refine(value => Buffer.from(value, 'base64').length === 32, {
-            message:
-                'must be 32 bytes, base64 encoded (openssl rand -base64 32)',
+            error: 'must be 32 bytes, base64 encoded (openssl rand -base64 32)',
         }),
+    GITHUB_APP_SLUG: optional,
     GITHUB_CLIENT_ID: optional,
     GITHUB_CLIENT_SECRET: optional,
-    GITHUB_APP_SLUG: optional,
     GITLAB_CLIENT_ID: optional,
     GITLAB_CLIENT_SECRET: optional,
-    BLOCKED_ADDRESSES: z.string().default(''),
+    PORT: z.coerce.number().int().positive().default(3000),
+    PUBLIC_URL: z.url(),
 })
-
-function credentials(clientId?: string, clientSecret?: string) {
-    return clientId && clientSecret ? { clientId, clientSecret } : undefined
-}
 
 export function loadConfig(
     env: Record<string, string | undefined> = process.env
@@ -41,7 +36,9 @@ export function loadConfig(
     const values = parsed.data
     return {
         baseUrl: new URL(values.PUBLIC_URL),
-        port: values.PORT,
+        blockedAddresses: values.BLOCKED_ADDRESSES.split(',')
+            .map(address => address.trim())
+            .filter(Boolean),
         databasePath: values.DATABASE_PATH,
         encryptionKey: Buffer.from(values.ENCRYPTION_KEY, 'base64'),
         github: credentials(
@@ -53,8 +50,10 @@ export function loadConfig(
             values.GITLAB_CLIENT_ID,
             values.GITLAB_CLIENT_SECRET
         ),
-        blockedAddresses: values.BLOCKED_ADDRESSES.split(',')
-            .map(address => address.trim())
-            .filter(Boolean),
+        port: values.PORT,
     }
+}
+
+function credentials(clientId?: string, clientSecret?: string) {
+    return clientId && clientSecret ? { clientId, clientSecret } : undefined
 }

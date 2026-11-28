@@ -27,11 +27,8 @@ const TABLES = [
     'tokens',
 ] as const
 
-// Matches the refresh token: past it the client cannot get back in anyway.
 const CONNECTION_IDLE_MS = REFRESH_TOKEN_TTL_MS
 
-// Opens the database once and hands each repository the same handle, so
-// work that spans tables (purge, cascades) stays on one connection.
 export class Store {
     readonly accounts: AccountRepository
     readonly authorizations: AuthorizationRepository
@@ -44,12 +41,11 @@ export class Store {
 
     constructor(path: string, key: Buffer) {
         this.db = new Database(path, { create: true, strict: true })
-        // The old and the new container overlap during a deploy: wait for
-        // the other one's write instead of failing with SQLITE_BUSY.
-        this.db.exec('PRAGMA busy_timeout = 5000')
-        this.db.exec('PRAGMA journal_mode = WAL')
+
+        this.db.run('PRAGMA busy_timeout = 5000')
+        this.db.run('PRAGMA journal_mode = WAL')
         migrate(this.db, MIGRATIONS)
-        this.db.exec('PRAGMA foreign_keys = ON')
+        this.db.run('PRAGMA foreign_keys = ON')
         this.accounts = new AccountRepository(this.db, key)
         this.authorizations = new AuthorizationRepository(this.db, key)
         this.clients = new ClientRepository(this.db)
@@ -59,10 +55,10 @@ export class Store {
         this.tokens = new TokenRepository(this.db)
     }
 
-    // A real read for the health check. Only a schema older than this code
-    // fails: after a rollback the previous release must still pass while
-    // reading a database a newer one already migrated. Every table is read,
-    // so a database missing one fails too.
+    close(): void {
+        this.db.close()
+    }
+
     ping(): void {
         const version = schemaVersion(this.db)
         if (version < MIGRATIONS.length) {
@@ -82,7 +78,7 @@ export class Store {
                     'DELETE FROM connections WHERE activated_at IS NULL AND created_at < ?'
                 )
                 .run(now - PENDING_TTL_MS)
-            // Finished, but the code was never redeemed: nothing can use it.
+
             this.db
                 .query(
                     `DELETE FROM connections WHERE activated_at < ?
@@ -104,7 +100,7 @@ export class Store {
                     'DELETE FROM connection_instances WHERE verified_at IS NULL AND created_at < ?'
                 )
                 .run(now - UNVERIFIED_INSTANCE_TTL_MS)
-            // Dynamic registration is open, so clients nobody uses go too.
+
             this.db
                 .query(
                     `DELETE FROM clients WHERE created_at < ? AND id NOT IN (
@@ -113,9 +109,5 @@ export class Store {
                 )
                 .run(now - CLIENT_IDLE_MS)
         })()
-    }
-
-    close(): void {
-        this.db.close()
     }
 }

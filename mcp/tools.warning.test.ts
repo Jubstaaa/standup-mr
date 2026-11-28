@@ -20,8 +20,8 @@ describe('collect warnings', () => {
         }) as typeof fetch)
 
         const report = await collect({
-            provider: 'github',
             host: 'github.com',
+            provider: 'github',
             token: 't',
         })
 

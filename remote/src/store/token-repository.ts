@@ -1,8 +1,8 @@
 import type { Database } from 'bun:sqlite'
 
-import { hashToken } from '../crypto/crypto'
-
 import type { StoredToken } from './store.types'
+
+import { hashToken } from '../crypto/crypto'
 import { parseStored, scopesSchema } from './stored-json'
 
 interface TokenRow {
@@ -11,32 +11,13 @@ interface TokenRow {
     expires_at: number
     family: string
     kind: StoredToken['kind']
-    resource: string | null
+    resource: null | string
     scopes: string
-    used_at: number | null
+    used_at: null | number
 }
 
-// Access and refresh tokens issued to MCP clients, kept only as hashes.
 export class TokenRepository {
     constructor(private readonly db: Database) {}
-
-    save(token: string, data: Omit<StoredToken, 'usedAt'>): void {
-        this.db
-            .query(
-                `INSERT INTO tokens (id, kind, connection_id, client_id, family,
-                 resource, scopes, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-            )
-            .run(
-                hashToken(token),
-                data.kind,
-                data.connectionId,
-                data.clientId,
-                data.family,
-                data.resource,
-                JSON.stringify(data.scopes),
-                data.expiresAt
-            )
-    }
 
     get(token: string): StoredToken | undefined {
         const row = this.db
@@ -63,5 +44,23 @@ export class TokenRepository {
 
     revokeFamily(family: string): void {
         this.db.query('DELETE FROM tokens WHERE family = ?').run(family)
+    }
+
+    save(token: string, data: Omit<StoredToken, 'usedAt'>): void {
+        this.db
+            .query(
+                `INSERT INTO tokens (id, kind, connection_id, client_id, family,
+                 resource, scopes, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+                hashToken(token),
+                data.kind,
+                data.connectionId,
+                data.clientId,
+                data.family,
+                data.resource,
+                JSON.stringify(data.scopes),
+                data.expiresAt
+            )
     }
 }

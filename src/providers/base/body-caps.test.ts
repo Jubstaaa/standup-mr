@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test'
 
 import type { FetchLike } from '../../standup.types'
+
 import { GitHubProvider } from '../github/github'
 import { GitLabProvider } from '../gitlab/gitlab'
-
 import {
     ApiError,
     JSON_BYTES_CAP,
@@ -13,7 +13,6 @@ import {
     readTail,
 } from './http'
 
-// A body streamed in small chunks, as a real socket delivers it.
 function streamed(text: string, init: ResponseInit = {}): Response {
     const bytes = new TextEncoder().encode(text)
     const body = new ReadableStream<Uint8Array>({
@@ -76,8 +75,8 @@ describe('provider body caps', () => {
             url.startsWith('https://blob.example.com')
                 ? streamed(huge)
                 : new Response(null, {
-                      status: 302,
                       headers: { location: 'https://blob.example.com/log' },
+                      status: 302,
                   })
         const gh = new GitHubProvider('github.com', 't', fetchImpl)
 
@@ -162,20 +161,18 @@ describe('readJsonResponse', () => {
     })
 })
 
-// A body produced only when the reader asks for it, as a socket under
-// backpressure does, so the test can see how much was actually pulled.
 function pulledOnDemand(total: number, chunk = 64 * 1024) {
     let produced = 0
     let cancelled = false
     const body = new ReadableStream<Uint8Array>(
         {
+            cancel() {
+                cancelled = true
+            },
             pull(controller) {
                 if (produced >= total) return controller.close()
                 produced += chunk
                 controller.enqueue(new Uint8Array(chunk).fill(0x78))
-            },
-            cancel() {
-                cancelled = true
             },
         },
         { highWaterMark: 0 }

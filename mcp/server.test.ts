@@ -2,11 +2,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { describe, expect, it } from 'bun:test'
 
+import type { Provider } from '../src/providers/base/base.types'
+
 import { runInstructionsTool } from '../src/mcp-tools/mcp-tools'
 import { INSTRUCTIONS_TOOL_DESCRIPTION } from '../src/mcp-tools/mcp-tools.constants'
 import { WEBHOOK_KINDS } from '../src/notify/notify.constants'
-import type { Provider } from '../src/providers/base/base.types'
-
 import { createServer } from './server'
 import {
     collect,
@@ -20,12 +20,12 @@ import {
 } from './tools'
 
 const fakeProvider: Provider = {
-    kind: 'gitlab',
-    getIdentity: async () => ({ id: 1, username: 'dev' }),
+    getBlockers: async () => [],
     getEvents: async () => [],
+    getIdentity: async () => ({ id: 1, username: 'dev' }),
     getMyMrs: async () => [],
     getReviews: async () => [],
-    getBlockers: async () => [],
+    kind: 'gitlab',
 }
 
 describe('collect', () => {
@@ -38,8 +38,8 @@ describe('collect', () => {
     })
 
     it('passes the language through', async () => {
-        const en = await collect({ providerImpl: fakeProvider, lang: 'en' })
-        const tr = await collect({ providerImpl: fakeProvider, lang: 'tr' })
+        const en = await collect({ lang: 'en', providerImpl: fakeProvider })
+        const tr = await collect({ lang: 'tr', providerImpl: fakeProvider })
 
         expect(en.today.label).not.toBe(tr.today.label)
     })
@@ -88,7 +88,7 @@ describe('runStandupTool', () => {
     it('forwards the caller options to the collector', async () => {
         let seen: Record<string, unknown> | undefined
         await runStandupTool(
-            { provider: 'github', host: 'gh.example.com', lang: 'tr' },
+            { host: 'gh.example.com', lang: 'tr', provider: 'github' },
             async options => {
                 seen = options as Record<string, unknown>
                 return await collect({ providerImpl: fakeProvider })
@@ -96,9 +96,9 @@ describe('runStandupTool', () => {
         )
 
         expect(seen).toEqual({
-            provider: 'github',
             host: 'gh.example.com',
             lang: 'tr',
+            provider: 'github',
         })
     })
 
@@ -229,7 +229,7 @@ describe('runPostTool', () => {
     const env = (url?: string) => (url ? { [WEBHOOK_URL_ENV]: url } : {})
 
     it('posts the text to the url from the environment', async () => {
-        const seen: Array<[string, string, string]> = []
+        const seen: [string, string, string][] = []
         const result = await runPostTool(
             { text: 'note' },
             {
@@ -264,7 +264,7 @@ describe('runPostTool', () => {
     it('lets an explicit kind win over the inferred one', async () => {
         let kind = ''
         await runPostTool(
-            { text: 'note', kind: 'slack' },
+            { kind: 'slack', text: 'note' },
             {
                 env: env('https://discord.com/api/webhooks/1/x'),
                 post: async (_u, _t, k) => {
@@ -366,31 +366,29 @@ describe('createServer', () => {
         )
 
         expect(hints).toEqual({
-            get_standup_data: {
-                readOnlyHint: true,
-                destructiveHint: false,
-                idempotentHint: true,
-                openWorldHint: true,
-            },
-            post_standup_note: {
-                readOnlyHint: false,
-                destructiveHint: false,
-                idempotentHint: false,
-                openWorldHint: true,
-            },
             get_note_instructions: {
-                readOnlyHint: true,
                 destructiveHint: false,
                 idempotentHint: true,
                 openWorldHint: false,
+                readOnlyHint: true,
+            },
+            get_standup_data: {
+                destructiveHint: false,
+                idempotentHint: true,
+                openWorldHint: true,
+                readOnlyHint: true,
+            },
+            post_standup_note: {
+                destructiveHint: false,
+                idempotentHint: false,
+                openWorldHint: true,
+                readOnlyHint: false,
             },
         })
         await client.close()
     })
 })
 
-// `host` comes from the model, so anything but a bare host is refused before
-// it reaches `https://${host}/api/...`.
 describe('STANDUP_TOOL_SCHEMA.host validation', () => {
     it.each([
         'gitlab.example.com',
@@ -421,8 +419,8 @@ describe('STANDUP_TOOL_SCHEMA.host validation', () => {
         const client = new Client({ name: 't', version: '0' })
         await client.connect(clientTransport)
         const result = await client.callTool({
-            name: 'get_standup_data',
             arguments: { host: 'evil.com/steal?' },
+            name: 'get_standup_data',
         })
         expect(result.isError).toBe(true)
         expect(JSON.stringify(result.content)).toMatch(/host/i)

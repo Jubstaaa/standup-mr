@@ -47,7 +47,6 @@ describe('identifyClient', () => {
     })
 
     test.each([
-        // Anyone can publish a custom GPT and pick its callback path.
         'https://chatgpt.com/aip/g-0123456789abcdef/oauth/callback',
         'https://claude.ai/share/some-page',
         'https://claude.ai/api/mcp/auth_callback_evil',

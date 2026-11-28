@@ -1,54 +1,53 @@
 import type { Bucket, ProviderKind } from '../standup.types'
-
 import type { Strings } from './render.types'
 
-export const STRINGS: Record<string, Strings> = {
+export const STRINGS: Record<string, Strings> & { en: Strings } = {
     en: {
-        digest: 'Structured digest — not a written note.',
-        previous: 'Previous working day',
-        today: 'Today',
-        ready: 'Ready to merge',
         blocked: 'Blocked',
-        draft: 'Drafts',
-        stale: 'Stale',
-        reviews: 'Reviews',
-        pending: 'pending',
         blockers: 'Blockers',
+        digest: 'Structured digest — not a written note.',
+        draft: 'Drafts',
         noPipeline: 'no pipeline ran',
-        unresolved: 'unresolved comment(s)',
         nothing: 'No activity recorded.',
+        pending: 'pending',
+        previous: 'Previous working day',
+        ready: 'Ready to merge',
+        reviews: 'Reviews',
+        stale: 'Stale',
+        today: 'Today',
+        unresolved: 'unresolved comment(s)',
     },
     tr: {
-        digest: 'Yapılandırılmış döküm — yazılmış not değil.',
-        previous: 'Önceki iş günü',
-        today: 'Bugün',
-        ready: "Merge'e hazır",
         blocked: 'Engelli',
-        draft: 'Draftlar',
-        stale: 'Bayat',
-        reviews: 'Review',
-        pending: 'bekliyor',
         blockers: 'Blocker',
+        digest: 'Yapılandırılmış döküm — yazılmış not değil.',
+        draft: 'Draftlar',
         noPipeline: 'pipeline hiç çalışmamış',
-        unresolved: 'çözülmemiş yorum',
         nothing: 'Kayıtlı aktivite yok.',
+        pending: 'bekliyor',
+        previous: 'Önceki iş günü',
+        ready: "Merge'e hazır",
+        reviews: 'Review',
+        stale: 'Bayat',
+        today: 'Bugün',
+        unresolved: 'çözülmemiş yorum',
     },
 }
 
 export const BUCKET_ORDER: Bucket[] = ['ready', 'blocked', 'draft', 'stale']
 
 export const REF_PREFIX: Record<ProviderKind, string> = {
-    gitlab: '!',
     github: '#',
+    gitlab: '!',
 }
 
 export const PROVIDER_STRINGS: Record<
     ProviderKind,
     Record<string, Partial<Strings>>
 > = {
-    gitlab: {},
     github: {
         en: { unresolved: 'change request(s)' },
         tr: { unresolved: 'değişiklik isteği' },
     },
+    gitlab: {},
 }

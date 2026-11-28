@@ -17,7 +17,7 @@ function response(
     status: number,
     headers: Record<string, string> = {}
 ): Response {
-    return new Response('', { status, headers })
+    return new Response('', { headers, status })
 }
 
 describe('assertUsable', () => {
@@ -104,14 +104,17 @@ describe('buildUrl', () => {
     })
 
     it('encodes every param value', () => {
-        expect(
+        const url = new URL(
             buildUrl('https://api.github.com', 'search/issues', {
-                q: 'is:pr author:dev',
                 page: 2,
+                q: 'is:pr author:dev',
             })
-        ).toBe(
-            'https://api.github.com/search/issues?q=is%3Apr+author%3Adev&page=2'
         )
+        expect(`${url.origin}${url.pathname}`).toBe(
+            'https://api.github.com/search/issues'
+        )
+        expect(url.search).toContain('q=is%3Apr+author%3Adev')
+        expect(url.search).toContain('page=2')
     })
 })
 
@@ -125,9 +128,9 @@ describe('unreachable', () => {
 })
 
 describe('sendWithRetry', () => {
-    function counter(responses: Array<Response | Error>): {
-        fetchImpl: FetchLike
+    function counter(responses: (Error | Response)[]): {
         calls: () => number
+        fetchImpl: FetchLike
     } {
         let index = 0
         const fetchImpl: FetchLike = async () => {
@@ -135,17 +138,17 @@ describe('sendWithRetry', () => {
             index += 1
             if (next instanceof Error) throw next
             return new Response('', {
-                status: next.status,
                 headers: next.headers,
+                status: next.status,
             })
         }
-        return { fetchImpl, calls: () => index }
+        return { calls: () => index, fetchImpl }
     }
 
     const noSleep = async () => {}
 
     it('returns a first-try success without retrying', async () => {
-        const { fetchImpl, calls } = counter([response(200)])
+        const { calls, fetchImpl } = counter([response(200)])
         const result = await sendWithRetry(
             fetchImpl,
             'https://h/x',
@@ -158,7 +161,7 @@ describe('sendWithRetry', () => {
     })
 
     it('retries a 503 and returns the success that follows', async () => {
-        const { fetchImpl, calls } = counter([response(503), response(200)])
+        const { calls, fetchImpl } = counter([response(503), response(200)])
         const result = await sendWithRetry(
             fetchImpl,
             'https://h/x',
@@ -171,7 +174,7 @@ describe('sendWithRetry', () => {
     })
 
     it('retries a thrown network error and returns the success that follows', async () => {
-        const { fetchImpl, calls } = counter([
+        const { calls, fetchImpl } = counter([
             new Error('socket hang up'),
             response(200),
         ])
@@ -187,7 +190,7 @@ describe('sendWithRetry', () => {
     })
 
     it('gives the 5xx back once the attempts run out, so assertUsable still throws', async () => {
-        const { fetchImpl, calls } = counter([response(503)])
+        const { calls, fetchImpl } = counter([response(503)])
         const result = await sendWithRetry(
             fetchImpl,
             'https://h/x',
@@ -201,7 +204,7 @@ describe('sendWithRetry', () => {
     })
 
     it('throws unreachable once a thrown error survives every attempt', async () => {
-        const { fetchImpl, calls } = counter([new Error('offline')])
+        const { calls, fetchImpl } = counter([new Error('offline')])
         await expect(
             sendWithRetry(fetchImpl, 'https://h/x', undefined, 'h', noSleep)
         ).rejects.toThrow(/offline/)
@@ -209,7 +212,7 @@ describe('sendWithRetry', () => {
     })
 
     it('does not retry a 401, so a bad token still fails on the first call', async () => {
-        const { fetchImpl, calls } = counter([response(401)])
+        const { calls, fetchImpl } = counter([response(401)])
         const result = await sendWithRetry(
             fetchImpl,
             'https://h/x',
@@ -222,7 +225,7 @@ describe('sendWithRetry', () => {
     })
 
     it('does not retry a 429, whose reset time is the real answer', async () => {
-        const { fetchImpl, calls } = counter([
+        const { calls, fetchImpl } = counter([
             response(429, { 'ratelimit-remaining': '0' }),
         ])
         const result = await sendWithRetry(
@@ -237,7 +240,7 @@ describe('sendWithRetry', () => {
     })
 
     it('does not retry a 404, which callers read as an absent resource', async () => {
-        const { fetchImpl, calls } = counter([response(404)])
+        const { calls, fetchImpl } = counter([response(404)])
         const result = await sendWithRetry(
             fetchImpl,
             'https://h/x',
@@ -265,7 +268,7 @@ describe('sendWithRetry', () => {
     })
 
     it('passes the init through on every attempt', async () => {
-        const seen: Array<RequestInit | undefined> = []
+        const seen: (RequestInit | undefined)[] = []
         let index = 0
         const fetchImpl: FetchLike = async (_url, init) => {
             seen.push(init)
@@ -281,8 +284,8 @@ describe('sendWithRetry', () => {
 describe('timedFetch', () => {
     it('aborts a request the host never answers', async () => {
         const server = Bun.serve({
-            port: 0,
             fetch: () => new Promise<Response>(() => {}),
+            port: 0,
         })
         try {
             await expect(

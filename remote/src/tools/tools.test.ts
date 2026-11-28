@@ -1,19 +1,19 @@
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { beforeEach, describe, expect, test } from 'bun:test'
+import type { ToolContext } from './tools'
 
+import { bodyText } from '../../../src/testing/body-text'
 import { createTokenRefresher } from '../accounts/accounts'
 import { Store } from '../store/store'
 import { startConnection } from '../store/store.fixtures'
-
 import { createRemoteServer, runRemotePost, runRemoteStandup } from './tools'
-import type { ToolContext } from './tools'
 import { NO_WEBHOOK_MESSAGE } from './tools.constants'
 
 let context: ToolContext
-let posted: Array<{ body: string; url: string }>
+let posted: { body: string; url: string }[]
 
 beforeEach(() => {
     const store = new Store(':memory:', randomBytes(32))
@@ -21,16 +21,19 @@ beforeEach(() => {
     posted = []
     context = {
         connectionId,
+        fetchImpl: async (url, init) => {
+            posted.push({ body: bodyText(init), url })
+            return new Response('ok')
+        },
         freshAccessToken: createTokenRefresher(
-            { resolve: () => undefined, refresh: () => Promise.reject() },
+            {
+                refresh: () => Promise.reject(new Error('refresh failed')),
+                resolve: () => undefined,
+            },
             store.accounts
         ),
         now: () => 0,
         store,
-        fetchImpl: async (url, init) => {
-            posted.push({ url, body: String(init?.body) })
-            return new Response('ok')
-        },
     }
 })
 
@@ -43,14 +46,14 @@ describe('get_standup_data', () => {
 
     test('reports a host the guarded fetch refuses', async () => {
         context.store.accounts.add({
-            connectionId: context.connectionId,
-            provider: 'gitlab',
-            host: 'git.example.com',
-            username: 'ilker',
-            source: 'pat',
             accessToken: 'glpat',
-            refreshToken: null,
+            connectionId: context.connectionId,
             expiresAt: null,
+            host: 'git.example.com',
+            provider: 'gitlab',
+            refreshToken: null,
+            source: 'pat',
+            username: 'ilker',
         })
         context.fetchImpl = async () => {
             throw new Error('git.example.com points to a private address.')
@@ -87,18 +90,15 @@ test('registers the three tools', () => {
     expect(() => createRemoteServer(context)).not.toThrow()
 })
 
-// The server reaches accounts only through the tokens linked on the connect
-// page. Loading the local CLI's discovery (env pairs, gh / glab sessions)
-// into this process is what the boundary forbids, transitively too.
 test('the server module graph leaves out local credential discovery', async () => {
     const build = await Bun.build({
         entrypoints: [fileURLToPath(new URL('../index.ts', import.meta.url))],
-        target: 'bun',
-        packages: 'external',
         metafile: true,
+        packages: 'external',
+        target: 'bun',
         throw: true,
     })
-    // Metafile keys are relative to the working directory, not the entry.
+
     const repoRoot = fileURLToPath(new URL('../../../', import.meta.url))
     const modules = Object.keys(build.metafile?.inputs ?? {}).map(path =>
         relative(repoRoot, resolve(path))

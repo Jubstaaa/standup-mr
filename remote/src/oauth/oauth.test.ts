@@ -1,13 +1,12 @@
-import { randomBytes } from 'node:crypto'
-
 import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js'
-import { beforeEach, describe, expect, test } from 'bun:test'
 import type { Response } from 'express'
+
+import { beforeEach, describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
 
 import { Store } from '../store/store'
 import { REFRESH_REUSE_GRACE_MS } from '../store/store.constants'
 import { BROWSER_SECRET, startConnection } from '../store/store.fixtures'
-
 import { StandupOAuthProvider } from './oauth'
 
 const REDIRECT_URI = 'https://claude.ai/api/mcp/auth_callback'
@@ -24,20 +23,20 @@ let provider: StandupOAuthProvider
 
 function fakeResponse() {
     const sent = {
-        location: '',
         cookies: {} as Record<string, string>,
+        location: '',
         options: {} as Record<string, unknown>,
     }
     const response = {
-        redirect: (to: string) => {
-            sent.location = to
-        },
         cookie: (name: string, value: string, options: object) => {
             sent.cookies[name] = value
             sent.options[name] = options
         },
+        redirect: (to: string) => {
+            sent.location = to
+        },
     } as unknown as Response
-    return { sent, response }
+    return { response, sent }
 }
 
 function finishedCode(): string {
@@ -68,7 +67,7 @@ beforeEach(() => {
 
 describe('authorize', () => {
     test('binds the connect page to the browser through a cookie', async () => {
-        const { sent, response } = fakeResponse()
+        const { response, sent } = fakeResponse()
         await provider.authorize(
             client,
             { codeChallenge: 'c', redirectUri: REDIRECT_URI },
@@ -88,8 +87,6 @@ describe('authorize', () => {
         ).toBeUndefined()
     })
 
-    // __Host- keeps a sibling subdomain from planting its own cookie and
-    // walking the user into the attacker's sign-in.
     test('uses a __Host- cookie over https and a plain one over http', async () => {
         const secure = fakeResponse()
         await provider.authorize(
@@ -98,9 +95,9 @@ describe('authorize', () => {
             secure.response
         )
         expect(secure.sent.options['__Host-standup_connect']).toMatchObject({
-            secure: true,
-            path: '/',
             httpOnly: true,
+            path: '/',
+            secure: true,
         })
 
         const local = fakeResponse()
@@ -132,7 +129,7 @@ describe('authorize', () => {
     })
 
     test('accepts its own resource with a trailing slash', async () => {
-        const { sent, response } = fakeResponse()
+        const { response, sent } = fakeResponse()
         await provider.authorize(
             client,
             {
@@ -278,14 +275,14 @@ describe('revocation', () => {
         const { extra } = await provider.verifyAccessToken(tokens.access_token)
         const connectionId = extra!.connectionId as string
         store.accounts.add({
-            connectionId,
-            provider: 'github',
-            host: 'github.com',
-            username: 'ilker',
-            source: 'pat',
             accessToken: 'ghp_x',
-            refreshToken: null,
+            connectionId,
             expiresAt: null,
+            host: 'github.com',
+            provider: 'github',
+            refreshToken: null,
+            source: 'pat',
+            username: 'ilker',
         })
 
         await provider.revokeToken(client, { token: tokens.refresh_token! })
@@ -301,14 +298,14 @@ describe('store', () => {
     test('encrypts tokens at rest and reads them back', () => {
         const { connectionId } = startConnection(store, now)
         store.accounts.add({
-            connectionId,
-            provider: 'gitlab',
-            host: 'git.example.com',
-            username: 'ilker',
-            source: 'pat',
             accessToken: 'glpat-secret',
-            refreshToken: null,
+            connectionId,
             expiresAt: null,
+            host: 'git.example.com',
+            provider: 'gitlab',
+            refreshToken: null,
+            source: 'pat',
+            username: 'ilker',
         })
         expect(store.accounts.list(connectionId)[0]!.accessToken).toBe(
             'glpat-secret'
@@ -319,14 +316,14 @@ describe('store', () => {
         const { connectionId } = startConnection(store, now)
         const base = {
             connectionId,
-            provider: 'gitlab' as const,
-            host: 'git.example.com',
-            source: 'pat' as const,
-            refreshToken: null,
             expiresAt: null,
+            host: 'git.example.com',
+            provider: 'gitlab' as const,
+            refreshToken: null,
+            source: 'pat' as const,
         }
-        store.accounts.add({ ...base, username: 'a', accessToken: 'one' })
-        store.accounts.add({ ...base, username: 'b', accessToken: 'two' })
+        store.accounts.add({ ...base, accessToken: 'one', username: 'a' })
+        store.accounts.add({ ...base, accessToken: 'two', username: 'b' })
         const accounts = store.accounts.list(connectionId)
         expect(accounts).toHaveLength(1)
         expect(accounts[0]!.accessToken).toBe('two')
@@ -335,16 +332,16 @@ describe('store', () => {
     test('the upstream login is single-use and browser-bound', () => {
         const pending = startConnection(store, now)
         store.authorizations.setUpstreamLogin(pending, 'upstream', 'verifier', {
-            kind: 'gitlab',
             host: 'git.example.com',
+            kind: 'gitlab',
         })
         expect(
             store.authorizations.takeUpstreamLogin('upstream', 'other', now)
         ).toBeUndefined()
 
         store.authorizations.setUpstreamLogin(pending, 'upstream', 'verifier', {
-            kind: 'gitlab',
             host: 'git.example.com',
+            kind: 'gitlab',
         })
         const login = store.authorizations.takeUpstreamLogin(
             'upstream',
@@ -373,14 +370,14 @@ describe('store', () => {
         )
         for (const { connectionId } of [abandoned, unredeemed]) {
             store.accounts.add({
-                connectionId,
-                provider: 'github',
-                host: 'github.com',
-                username: 'ilker',
-                source: 'pat',
                 accessToken: 'ghp',
-                refreshToken: null,
+                connectionId,
                 expiresAt: null,
+                host: 'github.com',
+                provider: 'github',
+                refreshToken: null,
+                source: 'pat',
+                username: 'ilker',
             })
         }
 

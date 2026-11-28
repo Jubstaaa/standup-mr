@@ -1,9 +1,11 @@
+import type { AxiosResponse } from 'axios'
 import type { Readable } from 'node:stream'
 
 import axios from 'axios'
-import type { AxiosResponse } from 'axios'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import pLimit from 'p-limit'
+
+import type { Lookup } from './ssrf'
 
 import {
     blockedSet,
@@ -17,7 +19,6 @@ import {
     redirectGuard,
     toFetchResponse,
 } from './ssrf'
-import type { Lookup } from './ssrf'
 
 function resolvesTo(...addresses: string[]): Lookup {
     return (_host, _options, callback) =>
@@ -121,7 +122,6 @@ describe('createGuardedLookup', () => {
 })
 
 describe('createHostCheck', () => {
-    // Telling the two apart would let anyone map internal DNS names.
     test('refuses a private host and an unresolvable one alike', async () => {
         const privateCheck = createHostCheck(
             createGuardedLookup(new Set(), resolvesTo('127.0.0.1'))
@@ -188,14 +188,11 @@ const MIB = 1024 * 1024
 
 describe('guardedRequestConfig and toFetchResponse', () => {
     let server: ReturnType<typeof Bun.serve>
-    // Bytes the local host has produced for /endless, so a test can tell
-    // whether the client read a body whole or stopped early.
+
     let produced = 0
 
     beforeAll(() => {
         server = Bun.serve({
-            port: 0,
-            hostname: '127.0.0.1',
             fetch(request) {
                 const path = new URL(request.url).pathname
                 if (path === '/sized') {
@@ -227,8 +224,7 @@ describe('guardedRequestConfig and toFetchResponse', () => {
                 }
                 if (path === '/empty')
                     return new Response(null, { status: 204 })
-                // Trickles a byte every 20ms forever: the idle timeout never
-                // fires, only a total deadline ends it.
+
                 const body = new ReadableStream({
                     async pull(controller) {
                         await Bun.sleep(20)
@@ -237,13 +233,13 @@ describe('guardedRequestConfig and toFetchResponse', () => {
                 })
                 return new Response(body)
             },
+            hostname: '127.0.0.1',
+            port: 0,
         })
     })
 
     afterAll(() => server.stop(true))
 
-    // The real config, sent over plain http to a local server: only the
-    // SSRF-specific pieces (https, lookup, redirect guard) are left out.
     async function send(
         path: string,
         options: {
@@ -260,11 +256,12 @@ describe('guardedRequestConfig and toFetchResponse', () => {
             new Set(),
             options.deadlineMs
         )
+        const unguarded = { ...config }
+        delete unguarded.beforeRedirect
+        delete unguarded.lookup
         const response: AxiosResponse<Readable> = await axios.request({
-            ...config,
+            ...unguarded,
             url: `http://127.0.0.1:${server.port}${path}`,
-            lookup: undefined,
-            beforeRedirect: undefined,
         })
         return toFetchResponse(response, {
             downloads: options.downloads ?? pLimit(4),
@@ -274,7 +271,10 @@ describe('guardedRequestConfig and toFetchResponse', () => {
 
     async function byteCount(response: Response): Promise<number> {
         let total = 0
-        for await (const chunk of response.body!) total += chunk.byteLength
+        for await (const chunk of (response.body ??
+            []) as AsyncIterable<Uint8Array>) {
+            total += chunk.byteLength
+        }
         return total
     }
 
@@ -322,15 +322,13 @@ describe('guardedRequestConfig and toFetchResponse', () => {
         expect(await byteCount(read)).toBe(MIB)
     })
 
-    // How the provider readers consume a body (src/providers/base/http.ts):
-    // `for await` that stops at a byte cap. Leaving the loop early cancels
-    // the stream, and only that cancel gives the download slot back.
     async function readCapped(
         response: Response,
         maxBytes: number
     ): Promise<number> {
         let size = 0
-        for await (const chunk of response.body!) {
+        for await (const chunk of (response.body ??
+            []) as AsyncIterable<Uint8Array>) {
             size += chunk.byteLength
             if (size > maxBytes) throw new Error(`more than ${maxBytes}`)
         }
@@ -345,7 +343,6 @@ describe('guardedRequestConfig and toFetchResponse', () => {
         await Bun.sleep(0)
         expect(downloads.activeCount).toBe(0)
 
-        // A leaked slot would park this read until its deadline.
         const next = await send(`/sized?bytes=${MIB}`, { downloads })
         expect(await readCapped(next, 2 * MIB)).toBe(MIB)
         await Bun.sleep(0)
@@ -399,8 +396,6 @@ describe('createGuardedFetch signal', () => {
     })
 })
 
-// follow-redirects hands beforeRedirect the next hop as http.request options;
-// a public host answering 30x must not steer the server inward.
 describe('redirectGuard', () => {
     const guard = redirectGuard(blockedSet(['8.8.4.4']))
     const hop = (hostname: string, port = '', protocol = 'https:') => ({

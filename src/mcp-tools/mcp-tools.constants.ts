@@ -15,35 +15,35 @@ export const STANDUP_PROMPT_DESCRIPTION =
     'ready or blocked today, and why any pipeline is red.'
 
 export const STANDUP_TOOL_ANNOTATIONS = {
-    readOnlyHint: true,
     destructiveHint: false,
     idempotentHint: true,
     openWorldHint: true,
+    readOnlyHint: true,
 }
 
 export const POST_TOOL_ANNOTATIONS = {
-    readOnlyHint: false,
     destructiveHint: false,
     idempotentHint: false,
     openWorldHint: true,
+    readOnlyHint: false,
 }
 
 export const INSTRUCTIONS_TOOL_ANNOTATIONS = {
-    readOnlyHint: true,
     destructiveHint: false,
     idempotentHint: true,
     openWorldHint: false,
+    readOnlyHint: true,
 }
 
 export const SERVER_ICONS = [
     {
-        src: 'https://raw.githubusercontent.com/Jubstaaa/standup-mr/main/assets/icon-512.png',
         mimeType: 'image/png',
         sizes: ['512x512'],
+        src: 'https://raw.githubusercontent.com/Jubstaaa/standup-mr/main/assets/icon-512.png',
     },
     {
-        src: 'https://raw.githubusercontent.com/Jubstaaa/standup-mr/main/assets/icon.svg',
         mimeType: 'image/svg+xml',
         sizes: ['any'],
+        src: 'https://raw.githubusercontent.com/Jubstaaa/standup-mr/main/assets/icon.svg',
     },
 ]

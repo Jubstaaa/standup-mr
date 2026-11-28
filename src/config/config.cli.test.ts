@@ -1,13 +1,10 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-
 import { ConfigError, ghToken, glabToken } from './config'
 
-// Real stand-in executables on PATH, so the test exercises how
-// execFileSync actually reports a missing binary, an exit code or a signal.
 let bin: string
 let savedPath: string | undefined
 
