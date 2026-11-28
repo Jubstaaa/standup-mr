@@ -3,8 +3,6 @@ import { describe, expect, test } from 'bun:test'
 import { connectCookie } from './connect-cookie'
 
 describe('connectCookie', () => {
-    // __Host- is only accepted with Secure, Path=/ and no Domain, so the name
-    // and the attributes have to be decided together.
     test('a __Host- cookie on the root path over https', () => {
         expect(connectCookie(new URL('https://standup.example.com/'))).toEqual({
             name: '__Host-standup_connect',

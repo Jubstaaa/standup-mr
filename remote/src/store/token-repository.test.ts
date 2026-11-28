@@ -1,10 +1,10 @@
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 
-import { beforeEach, describe, expect, test } from 'bun:test'
+import type { StoredToken } from './store.types'
 
 import { Store } from './store'
 import { startConnection } from './store.fixtures'
-import type { StoredToken } from './store.types'
 
 let store: Store
 let token: Omit<StoredToken, 'usedAt'>

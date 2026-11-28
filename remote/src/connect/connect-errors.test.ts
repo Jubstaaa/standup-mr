@@ -3,13 +3,13 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import { AccountError } from '../accounts/accounts'
 import { ScheduleError } from '../schedule/schedule'
 import { HostError } from '../ssrf/ssrf'
-
 import { digestErrorCode, hostErrorCode } from './connect-errors'
 
-function logged(run: () => unknown): { result: unknown; lines: string } {
+function logged(run: () => unknown): { lines: string; result: unknown } {
     const spy = spyOn(console, 'error').mockImplementation(() => {})
     try {
-        return { result: run(), lines: spy.mock.calls.flat().join(' ') }
+        const result = run()
+        return { lines: spy.mock.calls.flat().join(' '), result }
     } finally {
         spy.mockRestore()
     }
@@ -17,7 +17,7 @@ function logged(run: () => unknown): { result: unknown; lines: string } {
 
 describe('hostErrorCode', () => {
     test('uses the code a HostError carries, quietly', () => {
-        const { result, lines } = logged(() =>
+        const { lines, result } = logged(() =>
             hostErrorCode(new HostError('bad', 'host-port'))
         )
         expect(result).toBe('host-port')
@@ -25,7 +25,7 @@ describe('hostErrorCode', () => {
     })
 
     test('logs anything else before falling back', () => {
-        const { result, lines } = logged(() =>
+        const { lines, result } = logged(() =>
             hostErrorCode(new Error('EAI_AGAIN'), 'token-rejected')
         )
         expect(result).toBe('token-rejected')
@@ -49,7 +49,7 @@ describe('digestErrorCode', () => {
     })
 
     test('logs an unexpected failure and calls it a failed test', () => {
-        const { result, lines } = logged(() =>
+        const { lines, result } = logged(() =>
             digestErrorCode(new Error('HTTP 404 from hooks.slack.com'))
         )
         expect(result).toBe('test-failed')

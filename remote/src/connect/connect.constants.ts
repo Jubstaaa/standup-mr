@@ -1,16 +1,7 @@
-// Over https the cookie carries the __Host- prefix: it is then host-only
-// and secure, so a sibling subdomain cannot plant one of its own and walk
-// the user into someone else's sign-in. Plain http (local runs) cannot use
-// the prefix.
 export const CONNECT_COOKIE = 'standup_connect'
 export const SECURE_CONNECT_COOKIE = '__Host-standup_connect'
 export const TOKEN_FORM_LIMIT_PER_MINUTE = 10
 
-// The exact callback URLs (origin and path, query ignored) of the MCP
-// clients people actually connect from. Whole hosts are not enough: on a
-// multi-tenant host such as chatgpt.com anyone can publish a custom GPT
-// whose callback lives under the same origin. Anything else is shown as
-// unrecognized.
 export const KNOWN_CLIENT_REDIRECTS = [
     'https://claude.ai/api/mcp/auth_callback',
     'https://claude.com/api/mcp/auth_callback',
@@ -27,17 +18,11 @@ export const KNOWN_CLIENT_SCHEMES = [
 ]
 export const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 
-// Names an unrecognized client may not borrow: they would make the consent
-// page read as if a trusted app were asking.
 export const IMPERSONATED_NAMES =
     /claude|anthropic|cursor|vs ?code|visual studio|copilot|chatgpt|openai|gemini|google|codex|smithery|windsurf/i
 export const UNKNOWN_CLIENT_NAME = 'An unrecognized app'
 export const DEFAULT_CLIENT_NAME = 'An MCP client'
 
-// The only messages the page shows. A redirect carries a code from these
-// tables, never text: anything else in ?error= or ?notice= is ignored, so
-// the URL cannot put words in the page's mouth. {host} is the validated
-// host from the same URL.
 export const CONNECT_ERRORS = {
     'account-expired':
         'The test digest was not posted: a linked login has expired. Remove the account and link it again.',

@@ -1,15 +1,14 @@
 import type { ProviderKind } from '../../../src/standup.types'
 
 export interface Account {
-    id: string
     accessToken: string
     connectionId: string
-    expiresAt: number | null
+    expiresAt: null | number
     host: string
+    id: string
     provider: ProviderKind
-    refreshToken: string | null
-    // 'oauth' accounts can be refreshed through our upstream app; 'pat'
-    // accounts carry a token the user pasted and never expire on our side.
+    refreshToken: null | string
+
     source: 'oauth' | 'pat'
     username: string
 }

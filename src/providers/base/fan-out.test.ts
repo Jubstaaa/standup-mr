@@ -1,16 +1,39 @@
 import { describe, expect, it } from 'bun:test'
 
 import type { FetchLike } from '../../standup.types'
+
 import { GitHubProvider } from '../github/github'
 import { GitLabProvider } from '../gitlab/gitlab'
-
 import { REQUEST_CONCURRENCY } from './http'
 import { routedFetch } from './routes.helpers'
 
 const ITEMS = 25
 
-// Holds every request for a tick so the test sees how many a provider has
-// in flight at once, the number GitHub's secondary rate limit punishes.
+function gitlabMrs() {
+    return Array.from({ length: ITEMS }, (_, n) => ({
+        author: { name: 'Dev' },
+        draft: false,
+        iid: n + 1,
+        project_id: n + 1,
+        references: { full: `acme/web!${n + 1}` },
+        source_branch: 'b',
+        target_branch: 'main',
+        title: `mr ${n + 1}`,
+        updated_at: '2026-08-27T10:00:00Z',
+        web_url: `https://h/acme/web/-/merge_requests/${n + 1}`,
+    }))
+}
+
+function searchItems() {
+    return Array.from({ length: ITEMS }, (_, n) => ({
+        html_url: `https://github.com/acme/web/pull/${n + 1}`,
+        number: n + 1,
+        repository_url: 'https://api.github.com/repos/acme/web',
+        title: `pr ${n + 1}`,
+        updated_at: '2026-08-27T10:00:00Z',
+    }))
+}
+
 function trackingFetch(routes: Record<string, unknown>) {
     const inner = routedFetch(routes)
     let inFlight = 0
@@ -28,36 +51,11 @@ function trackingFetch(routes: Record<string, unknown>) {
     return { impl, peak: () => peak }
 }
 
-function searchItems() {
-    return Array.from({ length: ITEMS }, (_, n) => ({
-        number: n + 1,
-        title: `pr ${n + 1}`,
-        html_url: `https://github.com/acme/web/pull/${n + 1}`,
-        repository_url: 'https://api.github.com/repos/acme/web',
-        updated_at: '2026-08-27T10:00:00Z',
-    }))
-}
-
-function gitlabMrs() {
-    return Array.from({ length: ITEMS }, (_, n) => ({
-        project_id: n + 1,
-        iid: n + 1,
-        title: `mr ${n + 1}`,
-        draft: false,
-        source_branch: 'b',
-        target_branch: 'main',
-        updated_at: '2026-08-27T10:00:00Z',
-        web_url: `https://h/acme/web/-/merge_requests/${n + 1}`,
-        references: { full: `acme/web!${n + 1}` },
-        author: { name: 'Dev' },
-    }))
-}
-
 describe('provider fan-out', () => {
     it('caps concurrent GitHub review lookups', async () => {
         const { impl, peak } = trackingFetch({
-            'search/issues': { items: searchItems() },
             'reviews': [],
+            'search/issues': { items: searchItems() },
         })
         const gh = new GitHubProvider('github.com', 't', impl)
 
@@ -72,8 +70,8 @@ describe('provider fan-out', () => {
 
     it('caps concurrent GitLab approval lookups', async () => {
         const { impl, peak } = trackingFetch({
-            'reviewer_id=': gitlabMrs(),
             'approvals': { approved_by: [] },
+            'reviewer_id=': gitlabMrs(),
         })
         const gl = new GitLabProvider('h', 't', impl)
 
@@ -88,8 +86,8 @@ describe('provider fan-out', () => {
 
     it('caps concurrent GitLab project path lookups', async () => {
         const events = Array.from({ length: ITEMS }, (_, n) => ({
-            created_at: '2026-08-27T10:00:00Z',
             action_name: 'pushed to',
+            created_at: '2026-08-27T10:00:00Z',
             project_id: n + 1,
         }))
         const { impl, peak } = trackingFetch({
@@ -106,13 +104,13 @@ describe('provider fan-out', () => {
 
     it('caps concurrent merge request shaping on both providers', async () => {
         const github = trackingFetch({
-            'search/issues': { items: searchItems() },
-            'reviews': [],
             'check-runs': { check_runs: [] },
+            'reviews': [],
+            'search/issues': { items: searchItems() },
         })
         const gitlab = trackingFetch({
-            'scope=created_by_me': gitlabMrs(),
             'discussions': [],
+            'scope=created_by_me': gitlabMrs(),
         })
 
         await new GitHubProvider('github.com', 't', github.impl).getMyMrs(
@@ -122,7 +120,6 @@ describe('provider fan-out', () => {
             new Date(2026, 7, 28)
         )
 
-        // Each merge request makes two lookups side by side.
         expect(github.peak()).toBeLessThanOrEqual(REQUEST_CONCURRENCY * 2)
         expect(gitlab.peak()).toBeLessThanOrEqual(REQUEST_CONCURRENCY * 2)
     })

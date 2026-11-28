@@ -1,3 +1,6 @@
+import type { ProviderLabels } from '../config/config'
+import type { Provider, ProviderKind } from './base/base.types'
+
 import {
     ConfigError,
     ghHosts,
@@ -9,42 +12,21 @@ import {
     resolveHost,
     resolveToken,
 } from '../config/config'
-import type { ProviderLabels } from '../config/config'
-
-import type { Provider, ProviderKind } from './base/base.types'
 import { GitHubProvider } from './github/github'
 import { DOT_COM } from './github/github.constants'
 import { GitLabProvider } from './gitlab/gitlab'
 
 export interface SelectOptions {
-    env?: Record<string, string | undefined>
-    host?: string
-    probe?: { gitlab: () => string[]; github: () => string[] }
-    provider?: string
-    token?: string
+    env?: Record<string, string | undefined> | undefined
+    host?: string | undefined
+    probe?: undefined | { github: () => string[]; gitlab: () => string[] }
+    provider?: string | undefined
+    token?: string | undefined
 }
 
-const DEFAULT_PROBE = { gitlab: glabHosts, github: ghHosts }
+const DEFAULT_PROBE = { github: ghHosts, gitlab: glabHosts }
 
 const GITLAB_DOT_COM = 'gitlab.com'
-
-function hostFrom(
-    cliHost: string | undefined,
-    envHost: string | undefined,
-    probe: () => string[],
-    fallback: string[],
-    labels: ProviderLabels
-): string {
-    if (cliHost) return cliHost
-    if (envHost) return envHost
-    const found = probe()
-    return resolveHost(
-        undefined,
-        undefined,
-        found.length > 0 ? found : fallback,
-        labels
-    )
-}
 
 export function chooseKind(options: SelectOptions = {}): ProviderKind {
     const env = options.env ?? process.env
@@ -145,4 +127,22 @@ export function connect(options: SelectOptions = {}): Provider {
         env.GITLAB_HOST ?? GITLAB_DOT_COM
     )
     return new GitLabProvider(host, token)
+}
+
+function hostFrom(
+    cliHost: string | undefined,
+    envHost: string | undefined,
+    probe: () => string[],
+    fallback: string[],
+    labels: ProviderLabels
+): string {
+    if (cliHost) return cliHost
+    if (envHost) return envHost
+    const found = probe()
+    return resolveHost(
+        undefined,
+        undefined,
+        found.length > 0 ? found : fallback,
+        labels
+    )
 }

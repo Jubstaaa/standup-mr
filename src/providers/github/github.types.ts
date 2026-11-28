@@ -1,16 +1,39 @@
-interface RawCommit {
-    message?: string
+export interface CheckRun {
+    app?: null | { slug?: string }
+    conclusion: null | string
+    id: number
+    name: string
+    output?: null | { summary?: null | string; text?: null | string }
+    status: string
+}
+
+export interface PullDetail {
+    base?: { ref?: string; repo?: { id?: number } }
+    draft: boolean
+    head?: { ref?: string; sha?: string }
+    html_url: string
+    mergeable_state?: null | string
+    number: number
+    title: string
+    updated_at: string
+    user?: { login?: string; name?: null | string }
+}
+
+export interface PullReview {
+    state: string
+    submitted_at?: string
+    user?: { login?: string }
 }
 
 export interface RawEvent {
     created_at: string
     payload?: {
         action?: string
+        commits?: RawCommit[]
+        issue?: { title?: string }
+        pull_request?: { title?: string }
         ref?: string
         size?: number
-        commits?: RawCommit[]
-        pull_request?: { title?: string }
-        issue?: { title?: string }
     }
     repo?: { name?: string }
     type?: string
@@ -26,41 +49,18 @@ export interface SearchItem {
     user?: { login?: string }
 }
 
-export interface PullDetail {
-    base?: { ref?: string; repo?: { id?: number } }
-    draft: boolean
-    head?: { ref?: string; sha?: string }
-    html_url: string
-    mergeable_state?: string | null
-    number: number
-    title: string
-    updated_at: string
-    user?: { login?: string; name?: string | null }
-}
-
-export interface PullReview {
-    state: string
-    submitted_at?: string
-    user?: { login?: string }
-}
-
-export interface CheckRun {
+export interface WorkflowJob {
+    conclusion: null | string
     id: number
-    app?: { slug?: string } | null
-    conclusion: string | null
     name: string
-    output?: { summary?: string | null; text?: string | null } | null
-    status: string
 }
 
 export interface WorkflowRun {
+    conclusion: null | string
     id: number
-    conclusion: string | null
-    name?: string | null
+    name?: null | string
 }
 
-export interface WorkflowJob {
-    id: number
-    conclusion: string | null
-    name: string
+interface RawCommit {
+    message?: string
 }

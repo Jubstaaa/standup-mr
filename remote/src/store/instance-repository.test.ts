@@ -1,6 +1,5 @@
-import { randomBytes } from 'node:crypto'
-
 import { beforeEach, describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
 
 import { Store } from './store'
 import { startConnection } from './store.fixtures'
@@ -21,10 +20,10 @@ function register(clientId: string, connectionId = mine, now = 1): boolean {
     return store.instances.save(
         connectionId,
         {
-            kind: 'gitlab',
-            host: HOST,
             clientId,
             clientSecret: `${clientId}-secret`,
+            host: HOST,
+            kind: 'gitlab',
         },
         now
     )
@@ -34,10 +33,10 @@ describe('InstanceRepository', () => {
     test('stores the client secret and reads it back', () => {
         expect(register('first')).toBe(true)
         expect(store.instances.get(mine, 'gitlab', HOST)).toEqual({
-            kind: 'gitlab',
-            host: HOST,
             clientId: 'first',
             clientSecret: 'first-secret',
+            host: HOST,
+            kind: 'gitlab',
             verifiedAt: null,
         })
     })

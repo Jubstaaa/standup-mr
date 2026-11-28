@@ -1,28 +1,28 @@
 import { describe, expect, it } from 'bun:test'
 
 import type { MergeRequest } from '../../standup.types'
-import { routedFetch } from '../base/routes.helpers'
 
+import { routedFetch } from '../base/routes.helpers'
 import { GitLabProvider } from './gitlab'
 
 function mr(overrides: Partial<MergeRequest> = {}): MergeRequest {
     return {
-        provider: 'gitlab',
-        project: 'acme/web',
-        projectId: 1,
-        iid: 6,
-        title: 'ci: release pipeline',
-        draft: true,
         branch: 'ci/release',
-        target: 'main',
-        updated: '2026-08-25',
-        url: 'https://h/acme/web/-/merge_requests/6',
+        bucket: 'draft',
+        draft: true,
+        iid: 6,
         mergeStatus: 'unchecked',
         pipeline: 'failed',
         pipelineId: 99,
-        unresolved: 0,
         pipelineMissing: false,
-        bucket: 'draft',
+        project: 'acme/web',
+        projectId: 1,
+        provider: 'gitlab',
+        target: 'main',
+        title: 'ci: release pipeline',
+        unresolved: 0,
+        updated: '2026-08-25',
+        url: 'https://h/acme/web/-/merge_requests/6',
         ...overrides,
     }
 }
@@ -52,22 +52,22 @@ describe('getBlockers', () => {
             'h',
             't',
             routedFetch({
+                '/jobs/2/trace': 'error: npm ci failed with 404\n',
                 '/pipelines/99/jobs': [
                     { id: 1, name: 'lint', stage: 'test', status: 'success' },
                     { id: 2, name: 'quality', stage: 'test', status: 'failed' },
                     { id: 3, name: 'build', stage: 'build', status: 'failed' },
                 ],
-                '/jobs/2/trace': 'error: npm ci failed with 404\n',
             })
         )
 
         const [row] = await gl.getBlockers([mr()])
         expect(row).toMatchObject({
-            project: 'acme/web',
-            mr: 6,
-            job: 'quality',
-            stage: 'test',
             errors: ['error: npm ci failed with 404'],
+            job: 'quality',
+            mr: 6,
+            project: 'acme/web',
+            stage: 'test',
         })
     })
 
@@ -83,7 +83,7 @@ describe('getBlockers', () => {
         )
 
         const [row] = await gl.getBlockers([mr()])
-        expect(row).toMatchObject({ mr: 6, job: 'unknown' })
+        expect(row).toMatchObject({ job: 'unknown', mr: 6 })
         expect(row!.errors[0]).toMatch(
             /diagnosis unavailable: no failed job found in pipeline 99/
         )
@@ -110,9 +110,9 @@ describe('getBlockers', () => {
 
         const [blocker] = await gl.getBlockers([mr()])
         expect(blocker).toMatchObject({
-            provider: 'gitlab',
-            mr: 6,
             job: 'unknown',
+            mr: 6,
+            provider: 'gitlab',
         })
         expect(blocker!.errors[0]).toMatch(/diagnosis unavailable.*500/i)
     })
@@ -132,24 +132,24 @@ describe('getBlockers', () => {
             'h',
             't',
             routedFetch({
-                '/pipelines/99/jobs': [
-                    { id: 2, name: 'quality', stage: 'test', status: 'failed' },
-                ],
+                '/jobs/2/trace': 'error: first one broke\n',
+                '/jobs/5/trace': 'error: second one broke\n',
                 '/pipelines/77/jobs': [
                     { id: 5, name: 'deps', stage: 'setup', status: 'failed' },
                 ],
-                '/jobs/2/trace': 'error: first one broke\n',
-                '/jobs/5/trace': 'error: second one broke\n',
+                '/pipelines/99/jobs': [
+                    { id: 2, name: 'quality', stage: 'test', status: 'failed' },
+                ],
             })
         )
 
         const rows = await gl.getBlockers([
             mr(),
             mr({
-                projectId: 2,
                 iid: 4,
-                project: 'acme/mobile',
                 pipelineId: 77,
+                project: 'acme/mobile',
+                projectId: 2,
             }),
         ])
 

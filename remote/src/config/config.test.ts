@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { loadConfig } from './config'
 
 const valid = {
-    PUBLIC_URL: 'https://standup.example.com',
     ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
+    PUBLIC_URL: 'https://standup.example.com',
 }
 
 describe('loadConfig', () => {
@@ -38,7 +38,7 @@ describe('loadConfig', () => {
 
     test('names every invalid variable', () => {
         expect(() =>
-            loadConfig({ PUBLIC_URL: 'nope', ENCRYPTION_KEY: 'c2hvcnQ=' })
+            loadConfig({ ENCRYPTION_KEY: 'c2hvcnQ=', PUBLIC_URL: 'nope' })
         ).toThrow(
             /PUBLIC_URL[\s\S]*ENCRYPTION_KEY|ENCRYPTION_KEY[\s\S]*PUBLIC_URL/
         )

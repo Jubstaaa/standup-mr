@@ -1,9 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto'
+import type { AxiosResponse } from 'axios'
 import type { Server } from 'node:http'
-import { Readable } from 'node:stream'
 
 import axios from 'axios'
-import type { AxiosResponse } from 'axios'
 import {
     afterAll,
     afterEach,
@@ -13,13 +11,16 @@ import {
     spyOn,
     test,
 } from 'bun:test'
+import { createHash, randomBytes } from 'node:crypto'
+import { Readable } from 'node:stream'
 
 import type { RemoteConfig } from '../config/config.types'
+
+import { bodyText } from '../../../src/testing/body-text'
 import { MAX_RESPONSE_BYTES } from '../ssrf/ssrf.constants'
 import { MIGRATIONS } from '../store/migrations'
 import { Store } from '../store/store'
 import { openStoreOnDisk, removeStoresOnDisk } from '../store/store.fixtures'
-
 import { createApp, createServices } from './server'
 
 afterEach(removeStoresOnDisk)
@@ -36,22 +37,21 @@ const tokenRequests: URLSearchParams[] = []
 const webhookPosts: string[] = []
 const WEBHOOK = 'https://hooks.slack.com/services/T/B/X'
 
-// Stands in for git.example.com: its user endpoint and OAuth token endpoint.
 const fakeUpstream = async (url: string, init?: RequestInit) => {
     if (url.endsWith('/api/v4/user')) {
         return Response.json({ id: 1, username: 'ilker' })
     }
     if (url === 'https://git.example.com/oauth/token') {
-        tokenRequests.push(new URLSearchParams(String(init?.body)))
+        tokenRequests.push(new URLSearchParams(bodyText(init)))
         return Response.json({
             access_token: 'gitlab-oauth-token',
-            token_type: 'Bearer',
-            refresh_token: 'gitlab-refresh',
             expires_in: 7200,
+            refresh_token: 'gitlab-refresh',
+            token_type: 'Bearer',
         })
     }
     if (url === WEBHOOK) {
-        webhookPosts.push(String(init?.body))
+        webhookPosts.push(bodyText(init))
         return new Response('ok')
     }
     if (url.startsWith('https://git.example.com/api/v4/')) {
@@ -92,32 +92,14 @@ afterAll(() => {
 
 let cookie = ''
 
-// The browser that started the flow: sends the connect cookie back.
 function browser(path: string, init: RequestInit = {}) {
     return fetch(`${base}${path}`, {
         redirect: 'manual',
         ...init,
-        headers: { ...init.headers, Cookie: cookie },
-    })
-}
-
-function form(body: Record<string, string>): RequestInit {
-    return {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(body).toString(),
-    }
-}
-
-function rpc(token: string | null, body: object) {
-    return fetch(`${base}/mcp`, {
-        method: 'POST',
         headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json, text/event-stream',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...Object.fromEntries(new Headers(init.headers)),
+            Cookie: cookie,
         },
-        body: JSON.stringify(body),
     })
 }
 
@@ -129,26 +111,48 @@ function connectionOf(pagePath: string, secret = cookie.split('=')[1]) {
     )!.connectionId
 }
 
-// A second browser starting its own sign-in with the same client.
+function form(body: Record<string, string>): RequestInit {
+    return {
+        body: new URLSearchParams(body).toString(),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        method: 'POST',
+    }
+}
+
+function rpc(token: null | string, body: object) {
+    return fetch(`${base}/mcp`, {
+        body: JSON.stringify(body),
+        headers: {
+            'Accept': 'application/json, text/event-stream',
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        method: 'POST',
+    })
+}
+
 async function startFlow(clientId: string) {
     const url = new URL(`${base}/authorize`)
     url.search = new URLSearchParams({
-        response_type: 'code',
         client_id: clientId,
-        redirect_uri: REDIRECT_URI,
         code_challenge: challenge,
         code_challenge_method: 'S256',
+        redirect_uri: REDIRECT_URI,
+        response_type: 'code',
     }).toString()
     const response = await fetch(url, { redirect: 'manual' })
     const ownCookie = response.headers.get('set-cookie')!.split(';')[0]!
     return {
-        pagePath: response.headers.get('location')!,
         browser: (path: string, init: RequestInit = {}) =>
             fetch(`${base}${path}`, {
                 redirect: 'manual',
                 ...init,
-                headers: { ...init.headers, Cookie: ownCookie },
+                headers: {
+                    ...Object.fromEntries(new Headers(init.headers)),
+                    Cookie: ownCookie,
+                },
             }),
+        pagePath: response.headers.get('location')!,
     }
 }
 
@@ -168,8 +172,8 @@ describe('claude.ai connect flow', () => {
 
     test('rejects /mcp without a token and points to the metadata', async () => {
         const response = await rpc(null, {
-            jsonrpc: '2.0',
             id: 1,
+            jsonrpc: '2.0',
             method: 'tools/list',
         })
         expect(response.status).toBe(401)
@@ -180,13 +184,13 @@ describe('claude.ai connect flow', () => {
 
     test('registers a client dynamically', async () => {
         const response = await fetch(`${base}/register`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+                client_name: 'Claude',
                 redirect_uris: [REDIRECT_URI],
                 token_endpoint_auth_method: 'none',
-                client_name: 'Claude',
             }),
+            headers: { 'Content-Type': 'application/json' },
+            method: 'POST',
         })
         expect(response.status).toBe(201)
         clientId = ((await response.json()) as { client_id: string }).client_id
@@ -195,11 +199,11 @@ describe('claude.ai connect flow', () => {
     test('authorize sends the user to the connect page', async () => {
         const url = new URL(`${base}/authorize`)
         url.search = new URLSearchParams({
-            response_type: 'code',
             client_id: clientId,
-            redirect_uri: REDIRECT_URI,
             code_challenge: challenge,
             code_challenge_method: 'S256',
+            redirect_uri: REDIRECT_URI,
+            response_type: 'code',
             state: 'st',
         }).toString()
         const response = await fetch(url, { redirect: 'manual' })
@@ -271,10 +275,10 @@ describe('claude.ai connect flow', () => {
         await browser(
             `${pagePath}/instances`,
             form({
-                provider: 'gitlab',
-                host: 'echo.example.com',
                 client_id: 'echo-app',
                 client_secret: 'echo-secret',
+                host: 'echo.example.com',
+                provider: 'gitlab',
             })
         )
         const link = await browser(`${pagePath}/link/gitlab/echo.example.com`)
@@ -293,10 +297,10 @@ describe('claude.ai connect flow', () => {
         await browser(
             `${pagePath}/instances`,
             form({
-                provider: 'gitlab',
-                host: 'broken.example.com',
                 client_id: 'broken-app',
                 client_secret: 'broken-secret',
+                host: 'broken.example.com',
+                provider: 'gitlab',
             })
         )
         const link = await browser(`${pagePath}/link/gitlab/broken.example.com`)
@@ -346,8 +350,8 @@ describe('claude.ai connect flow', () => {
         const response = await browser(
             `${pagePath}/token`,
             form({
-                provider: 'gitlab',
                 host: 'https://git.example.com/',
+                provider: 'gitlab',
                 token: 'glpat-x',
             })
         )
@@ -362,7 +366,7 @@ describe('claude.ai connect flow', () => {
     test('a self-hosted GitLab is set up once and then signed in to', async () => {
         const chosen = await browser(
             `${pagePath}/self-hosted`,
-            form({ provider: 'gitlab', host: 'https://git.example.com/' })
+            form({ host: 'https://git.example.com/', provider: 'gitlab' })
         )
         const panelPath = chosen.headers.get('location')!
         expect(panelPath).toContain('host=git.example.com')
@@ -376,10 +380,10 @@ describe('claude.ai connect flow', () => {
         const saved = await browser(
             `${pagePath}/instances`,
             form({
-                provider: 'gitlab',
-                host: 'git.example.com',
                 client_id: 'company-app',
                 client_secret: 'company-secret',
+                host: 'git.example.com',
+                provider: 'gitlab',
             })
         )
         const linkPath = saved.headers.get('location')!
@@ -422,10 +426,10 @@ describe('claude.ai connect flow', () => {
         const takeover = await browser(
             `${pagePath}/instances`,
             form({
-                provider: 'gitlab',
-                host: 'git.example.com',
                 client_id: 'attacker-app',
                 client_secret: 'attacker-secret',
+                host: 'git.example.com',
+                provider: 'gitlab',
             })
         )
         expect(takeover.headers.get('location')).toContain(
@@ -452,10 +456,10 @@ describe('claude.ai connect flow', () => {
         const saved = await other.browser(
             `${other.pagePath}/instances`,
             form({
-                provider: 'gitlab',
-                host: 'git.example.com',
                 client_id: 'their-app',
                 client_secret: 'their-secret',
+                host: 'git.example.com',
+                provider: 'gitlab',
             })
         )
         expect(saved.headers.get('location')).toEndWith(
@@ -474,10 +478,10 @@ describe('claude.ai connect flow', () => {
         await browser(
             `${pagePath}/instances`,
             form({
-                provider: 'gitlab',
-                host: 'other.example.com',
                 client_id: 'other-app',
                 client_secret: 'other-secret',
+                host: 'other.example.com',
+                provider: 'gitlab',
             })
         )
         const link = await browser(`${pagePath}/link/gitlab/other.example.com`)
@@ -527,17 +531,17 @@ describe('claude.ai connect flow', () => {
             for (const item of [value].flat()) body.append(name, item)
         }
         return browser(`${pagePath}/schedule`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: body.toString(),
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            method: 'POST',
         })
     }
 
     const validSchedule = {
+        day: ['1', '3'],
         enabled: 'on',
         time: '08:15',
         timezone: 'America/New_York',
-        day: ['1', '3'],
     }
 
     test.each([
@@ -604,15 +608,15 @@ describe('claude.ai connect flow', () => {
         expect(location.searchParams.get('state')).toBe('st')
 
         const token = await fetch(`${base}/token`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({
-                grant_type: 'authorization_code',
+                client_id: clientId,
                 code: location.searchParams.get('code')!,
                 code_verifier: verifier,
-                client_id: clientId,
+                grant_type: 'authorization_code',
                 redirect_uri: REDIRECT_URI,
             }).toString(),
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            method: 'POST',
         })
         expect(token.status).toBe(200)
         accessToken = ((await token.json()) as { access_token: string })
@@ -627,12 +631,12 @@ describe('claude.ai connect flow', () => {
 
     test('lists the three tools with the token', async () => {
         const response = await rpc(accessToken, {
-            jsonrpc: '2.0',
             id: 2,
+            jsonrpc: '2.0',
             method: 'tools/list',
         })
         const body = (await response.json()) as {
-            result: { tools: Array<{ name: string; title?: string }> }
+            result: { tools: { name: string; title?: string }[] }
         }
         expect(body.result.tools.every(tool => tool.title)).toBe(true)
         expect(body.result.tools.map(tool => tool.name).sort()).toEqual([
@@ -644,13 +648,13 @@ describe('claude.ai connect flow', () => {
 
     test('offers the standup prompt', async () => {
         const response = await rpc(accessToken, {
-            jsonrpc: '2.0',
             id: 4,
+            jsonrpc: '2.0',
             method: 'prompts/get',
-            params: { name: 'standup', arguments: { account: 'gitlab' } },
+            params: { arguments: { account: 'gitlab' }, name: 'standup' },
         })
         const body = (await response.json()) as {
-            result: { messages: Array<{ content: { text: string } }> }
+            result: { messages: { content: { text: string } }[] }
         }
         expect(body.result.messages[0]!.content.text).toContain(
             'get_standup_data'
@@ -660,13 +664,13 @@ describe('claude.ai connect flow', () => {
 
     test('post without a saved webhook explains how to add one', async () => {
         const response = await rpc(accessToken, {
-            jsonrpc: '2.0',
             id: 3,
+            jsonrpc: '2.0',
             method: 'tools/call',
-            params: { name: 'post_standup_note', arguments: { text: 'hi' } },
+            params: { arguments: { text: 'hi' }, name: 'post_standup_note' },
         })
         const body = (await response.json()) as {
-            result: { content: Array<{ text: string }>; isError: boolean }
+            result: { content: { text: string }[]; isError: boolean }
         }
         expect(body.result.isError).toBe(true)
         expect(body.result.content[0]!.text).toContain('No webhook is saved')
@@ -676,24 +680,24 @@ describe('claude.ai connect flow', () => {
 describe('a client borrowing a trusted name', () => {
     test('is shown as unrecognized with a warning', async () => {
         const registered = await fetch(`${base}/register`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+                client_name: 'Claude',
                 redirect_uris: ['https://attacker-alpha.example.com/cb'],
                 token_endpoint_auth_method: 'none',
-                client_name: 'Claude',
             }),
+            headers: { 'Content-Type': 'application/json' },
+            method: 'POST',
         })
         const { client_id } = (await registered.json()) as {
             client_id: string
         }
         const url = new URL(`${base}/authorize`)
         url.search = new URLSearchParams({
-            response_type: 'code',
             client_id,
-            redirect_uri: 'https://attacker-alpha.example.com/cb',
             code_challenge: challenge,
             code_challenge_method: 'S256',
+            redirect_uri: 'https://attacker-alpha.example.com/cb',
+            response_type: 'code',
         }).toString()
         const authorized = await fetch(url, { redirect: 'manual' })
         const page = await (
@@ -716,8 +720,6 @@ describe('a client borrowing a trusted name', () => {
 const MIB = 1024 * 1024
 
 describe('the OAuth token exchange', () => {
-    // oauth4webapi reads a token answer whole, so only the byte cap passed to
-    // its fetch keeps a hostile self-hosted GitLab from filling the memory.
     test('refuses a token answer past the byte cap', async () => {
         const padding = Buffer.alloc(64 * 1024, 'x')
         const chunks = Math.ceil(MAX_RESPONSE_BYTES / padding.length) + 32
@@ -793,7 +795,7 @@ describe('/health', () => {
         const port = typeof address === 'object' ? address?.port : 0
         try {
             const response = await fetch(`http://127.0.0.1:${port}/health`)
-            return { status: response.status, body: await response.json() }
+            return { body: await response.json(), status: response.status }
         } finally {
             listening.close()
         }
@@ -802,7 +804,7 @@ describe('/health', () => {
     test('answers ok when the database can be read', async () => {
         expect(
             await health(new Store(':memory:', config.encryptionKey))
-        ).toEqual({ status: 200, body: { ok: true } })
+        ).toEqual({ body: { ok: true }, status: 200 })
     })
 
     test('answers 503 and logs the cause when the database cannot be read', async () => {
@@ -811,8 +813,8 @@ describe('/health', () => {
         const logged = spyOn(console, 'error').mockImplementation(() => {})
         try {
             expect(await health(closed)).toEqual({
-                status: 503,
                 body: { ok: false },
+                status: 503,
             })
             expect(logged).toHaveBeenCalledTimes(1)
             expect(String(logged.mock.calls[0])).toContain(
@@ -825,12 +827,12 @@ describe('/health', () => {
 
     test('answers 503 when the schema is behind the code', async () => {
         const { db, store: behind } = openStoreOnDisk()
-        db.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
+        db.run(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
         const logged = spyOn(console, 'error').mockImplementation(() => {})
         try {
             expect(await health(behind)).toEqual({
-                status: 503,
                 body: { ok: false },
+                status: 503,
             })
             expect(String(logged.mock.calls[0])).toContain('schema version')
         } finally {

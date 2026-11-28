@@ -1,9 +1,15 @@
+import type { FetchLike } from '../standup.types'
+import type { WebhookKind } from './notify.types'
+
 import { timedFetch } from '../providers/base/http'
 import { toChatText } from '../render/chat'
-import type { FetchLike } from '../standup.types'
-
 import { PAYLOAD_FIELD } from './notify.constants'
-import type { WebhookKind } from './notify.types'
+
+interface WebhookEndpoint {
+    host: string
+    kind: WebhookKind
+    path: RegExp
+}
 
 export async function postWebhook(
     url: string,
@@ -11,7 +17,7 @@ export async function postWebhook(
     kind: WebhookKind = 'slack',
     fetchImpl: FetchLike = timedFetch()
 ): Promise<void> {
-    const field = PAYLOAD_FIELD[kind]
+    const field = (PAYLOAD_FIELD as Record<string, string | undefined>)[kind]
     if (!field) {
         throw new Error(
             `Unknown webhook kind "${kind}". Use one of: ${Object.keys(PAYLOAD_FIELD).join(', ')}.`
@@ -19,15 +25,14 @@ export async function postWebhook(
     }
 
     const response = await fetchImpl(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             [field]: toChatText(text, kind),
-            // The note quotes titles written by other people and text from an
-            // LLM; neither may ping @everyone, a role or a user.
+
             ...(kind === 'discord' && { allowed_mentions: { parse: [] } }),
         }),
-        // A webhook that answers with a redirect is not one we vetted.
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+
         redirect: 'manual',
     })
 
@@ -38,14 +43,8 @@ export async function postWebhook(
     }
 }
 
-interface WebhookEndpoint {
-    host: string
-    kind: WebhookKind
-    path: RegExp
-}
-
 const SLACK_PATH = /^\/(services|workflows|triggers)\//
-// Discord documents both /api/webhooks/ and the versioned /api/vN/webhooks/.
+
 const DISCORD_PATH = /^\/api\/(v\d+\/)?webhooks\//
 
 const WEBHOOK_ENDPOINTS: readonly WebhookEndpoint[] = [
@@ -63,9 +62,7 @@ const WEBHOOK_ENDPOINTS: readonly WebhookEndpoint[] = [
     ].map(host => ({ host, kind: 'discord' as const, path: DISCORD_PATH })),
 ]
 
-// Doubles as the allow-list for a server that posts to a stored URL: only an
-// https webhook path on a known chat host, with no credentials or custom port.
-export function inferWebhookKind(url: string): WebhookKind | null {
+export function inferWebhookKind(url: string): null | WebhookKind {
     let parsed: URL
     try {
         parsed = new URL(url)

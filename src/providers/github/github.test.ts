@@ -6,8 +6,8 @@ import { GitHubProvider } from './github'
 
 function jsonResponse(body: unknown): Response {
     return new Response(JSON.stringify(body), {
-        status: 200,
         headers: { 'content-type': 'application/json' },
+        status: 200,
     })
 }
 
@@ -72,8 +72,8 @@ describe('GitHubProvider transport', () => {
     it('throws when the search rate limit is exhausted', async () => {
         const limited: FetchLike = async () =>
             new Response('{}', {
-                status: 403,
                 headers: { 'x-ratelimit-remaining': '0' },
+                status: 403,
             })
         const gh = new GitHubProvider('github.com', 'tok', limited)
 
@@ -92,7 +92,7 @@ describe('GitHubProvider transport', () => {
 
     it('unwraps the search envelope', async () => {
         const fetchImpl = recordingFetch([
-            { total_count: 1, items: [{ number: 4 }] },
+            { items: [{ number: 4 }], total_count: 1 },
         ])
         const gh = new GitHubProvider('github.com', 'tok', fetchImpl)
 
@@ -104,23 +104,23 @@ describe('GitHubProvider transport', () => {
     })
 
     it('follows the log redirect without sending the token', async () => {
-        const calls: Array<{
-            url: string
-            auth: string | null
+        const calls: {
+            auth: null | string
             redirect: RequestInit['redirect']
-        }> = []
+            url: string
+        }[] = []
         const fetchImpl: FetchLike = async (url, init) => {
             calls.push({
-                url,
                 auth: new Headers(init?.headers).get('authorization'),
                 redirect: init?.redirect,
+                url,
             })
             if (url.includes('/logs')) {
                 return new Response(null, {
-                    status: 302,
                     headers: {
                         location: 'https://blob.example.com/log?sig=abc',
                     },
+                    status: 302,
                 })
             }
             return new Response(

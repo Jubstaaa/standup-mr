@@ -4,7 +4,7 @@ import { isoDay, label, previousActiveDays } from './dates'
 
 const day = (iso: string) => {
     const [year, month, date] = iso.split('-').map(Number)
-    return new Date(year!, month! - 1, date!)
+    return new Date(year!, month! - 1, date)
 }
 
 describe('label', () => {

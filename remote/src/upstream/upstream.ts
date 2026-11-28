@@ -4,6 +4,7 @@ import type { FetchLike, ProviderKind } from '../../../src/standup.types'
 import type { RemoteConfig } from '../config/config.types'
 import type { InstanceRepository } from '../store/instance-repository'
 import type { Instance } from '../store/store.types'
+import type { UpstreamTokens } from './upstream.types'
 
 import {
     GITHUB_HOST,
@@ -11,16 +12,16 @@ import {
     GITLAB_HOST,
     GITLAB_SCOPES,
 } from './upstream.constants'
-import type { UpstreamTokens } from './upstream.types'
+
+export type Upstream = ReturnType<typeof createUpstream>
 
 export interface UpstreamApp {
     clientId: string
     clientSecret: string
     host: string
-    // Registered from the connect page rather than this server's config.
+
     isInstance: boolean
-    // An instance becomes verified, and locked for its connection, on its
-    // first sign-in.
+
     isVerified: boolean
     kind: ProviderKind
     scopes: string[]
@@ -33,13 +34,28 @@ export interface UpstreamDeps {
     instances: InstanceRepository
 }
 
-// GitHub and gitlab.com keep the short callback paths their applications
-// were registered with; every other host carries its name.
 export function appPath(kind: ProviderKind, host: string): string {
     const isBuiltIn =
         (kind === 'github' && host === GITHUB_HOST) ||
         (kind === 'gitlab' && host === GITLAB_HOST)
     return isBuiltIn ? kind : `${kind}/${host}`
+}
+
+export function authorizationServer(
+    kind: ProviderKind,
+    host: string
+): oauth.AuthorizationServer {
+    return kind === 'github'
+        ? {
+              authorization_endpoint: `https://${host}/login/oauth/authorize`,
+              issuer: `https://${host}/login/oauth`,
+              token_endpoint: `https://${host}/login/oauth/access_token`,
+          }
+        : {
+              authorization_endpoint: `https://${host}/oauth/authorize`,
+              issuer: `https://${host}`,
+              token_endpoint: `https://${host}/oauth/token`,
+          }
 }
 
 export function callbackUrl(
@@ -50,84 +66,6 @@ export function callbackUrl(
     return new URL(`/connect/callback/${appPath(kind, host)}`, baseUrl).href
 }
 
-// GitHub returns an `iss` parameter on the callback (RFC 9207) naming
-// https://<host>/login/oauth, not the bare host, and the callback is
-// rejected unless the issuer matches it exactly.
-export function authorizationServer(
-    kind: ProviderKind,
-    host: string
-): oauth.AuthorizationServer {
-    return kind === 'github'
-        ? {
-              issuer: `https://${host}/login/oauth`,
-              authorization_endpoint: `https://${host}/login/oauth/authorize`,
-              token_endpoint: `https://${host}/login/oauth/access_token`,
-          }
-        : {
-              issuer: `https://${host}`,
-              authorization_endpoint: `https://${host}/oauth/authorize`,
-              token_endpoint: `https://${host}/oauth/token`,
-          }
-}
-
-function fromInstance(instance: Instance): UpstreamApp {
-    return {
-        kind: instance.kind,
-        host: instance.host,
-        clientId: instance.clientId,
-        clientSecret: instance.clientSecret,
-        isInstance: true,
-        isVerified: instance.verifiedAt !== null,
-        // A GitHub Enterprise OAuth app has no read-only scope for private
-        // pull requests; `repo` is the only one that reaches them.
-        scopes:
-            instance.kind === 'github' ? GITHUB_INSTANCE_SCOPES : GITLAB_SCOPES,
-    }
-}
-
-function builtInApps(config: RemoteConfig): UpstreamApp[] {
-    const apps: UpstreamApp[] = []
-    if (config.github) {
-        // A GitHub App's user tokens carry the app's own read-only
-        // permissions; it takes no scopes.
-        apps.push({
-            kind: 'github',
-            host: GITHUB_HOST,
-            isInstance: false,
-            isVerified: true,
-            scopes: [],
-            ...config.github,
-        })
-    }
-    if (config.gitlab) {
-        apps.push({
-            kind: 'gitlab',
-            host: GITLAB_HOST,
-            isInstance: false,
-            isVerified: true,
-            scopes: GITLAB_SCOPES,
-            ...config.gitlab,
-        })
-    }
-    return apps
-}
-
-function toUpstreamTokens(
-    response: oauth.TokenEndpointResponse,
-    now: number
-): UpstreamTokens {
-    return {
-        accessToken: response.access_token,
-        refreshToken: response.refresh_token ?? null,
-        expiresAt: response.expires_in
-            ? now + response.expires_in * 1000
-            : null,
-    }
-}
-
-// Every request to an upstream goes through the guarded fetch: hosts here
-// can be typed in by anyone, so the token exchange is as exposed as the
-// API calls that follow it.
 export function createUpstream(deps: UpstreamDeps) {
     const builtIn = builtInApps(deps.config)
     const options = { [oauth.customFetch]: deps.fetchImpl }
@@ -138,47 +76,36 @@ export function createUpstream(deps: UpstreamDeps) {
 
     function client(app: UpstreamApp) {
         return {
-            client: { client_id: app.clientId },
             auth: oauth.ClientSecretPost(app.clientSecret),
+            client: { client_id: app.clientId },
         }
     }
 
     return {
-        builtIn,
-
-        // A self-hosted app is only ever found for the connection that
-        // registered it.
-        resolve(
-            kind: ProviderKind,
-            host: string,
-            connectionId: string
-        ): UpstreamApp | undefined {
-            const configured = builtIn.find(
-                app => app.kind === kind && app.host === host
-            )
-            if (configured) return configured
-            const instance = deps.instances.get(connectionId, kind, host)
-            return instance ? fromInstance(instance) : undefined
-        },
-
         async authorizationUrl(
             app: UpstreamApp,
             state: string,
             codeVerifier: string
         ): Promise<string> {
-            const url = new URL(server(app).authorization_endpoint!)
+            const endpoint = server(app).authorization_endpoint
+            if (!endpoint) {
+                throw new Error('The upstream has no authorization endpoint.')
+            }
+            const url = new URL(endpoint)
             url.search = new URLSearchParams({
                 client_id: app.clientId,
-                redirect_uri: callbackUrl(deps.baseUrl, app.kind, app.host),
-                response_type: 'code',
-                state,
                 code_challenge:
                     await oauth.calculatePKCECodeChallenge(codeVerifier),
                 code_challenge_method: 'S256',
+                redirect_uri: callbackUrl(deps.baseUrl, app.kind, app.host),
+                response_type: 'code',
+                state,
                 ...(app.scopes.length ? { scope: app.scopes.join(' ') } : {}),
             }).toString()
             return url.href
         },
+
+        builtIn,
 
         async exchangeCode(
             app: UpstreamApp,
@@ -188,7 +115,7 @@ export function createUpstream(deps: UpstreamDeps) {
             now: number
         ): Promise<UpstreamTokens> {
             const as = server(app)
-            const { client: oauthClient, auth } = client(app)
+            const { auth, client: oauthClient } = client(app)
             const params = oauth.validateAuthResponse(
                 as,
                 oauthClient,
@@ -220,7 +147,7 @@ export function createUpstream(deps: UpstreamDeps) {
             now: number
         ): Promise<UpstreamTokens> {
             const as = server(app)
-            const { client: oauthClient, auth } = client(app)
+            const { auth, client: oauthClient } = client(app)
             const response = await oauth.refreshTokenGrantRequest(
                 as,
                 oauthClient,
@@ -237,7 +164,70 @@ export function createUpstream(deps: UpstreamDeps) {
                 now
             )
         },
+
+        resolve(
+            kind: ProviderKind,
+            host: string,
+            connectionId: string
+        ): undefined | UpstreamApp {
+            const configured = builtIn.find(
+                app => app.kind === kind && app.host === host
+            )
+            if (configured) return configured
+            const instance = deps.instances.get(connectionId, kind, host)
+            return instance ? fromInstance(instance) : undefined
+        },
     }
 }
 
-export type Upstream = ReturnType<typeof createUpstream>
+function builtInApps(config: RemoteConfig): UpstreamApp[] {
+    const apps: UpstreamApp[] = []
+    if (config.github) {
+        apps.push({
+            host: GITHUB_HOST,
+            isInstance: false,
+            isVerified: true,
+            kind: 'github',
+            scopes: [],
+            ...config.github,
+        })
+    }
+    if (config.gitlab) {
+        apps.push({
+            host: GITLAB_HOST,
+            isInstance: false,
+            isVerified: true,
+            kind: 'gitlab',
+            scopes: GITLAB_SCOPES,
+            ...config.gitlab,
+        })
+    }
+    return apps
+}
+
+function fromInstance(instance: Instance): UpstreamApp {
+    return {
+        clientId: instance.clientId,
+        clientSecret: instance.clientSecret,
+        host: instance.host,
+        isInstance: true,
+        isVerified: instance.verifiedAt !== null,
+        kind: instance.kind,
+
+        scopes:
+            instance.kind === 'github' ? GITHUB_INSTANCE_SCOPES : GITLAB_SCOPES,
+    }
+}
+
+function toUpstreamTokens(
+    response: oauth.TokenEndpointResponse,
+    now: number
+): UpstreamTokens {
+    return {
+        accessToken: response.access_token,
+        expiresAt: response.expires_in
+            ? now + response.expires_in * 1000
+            : null,
+        refreshToken: response.refresh_token ?? null,
+    }
+}

@@ -1,7 +1,7 @@
-import { randomBytes } from 'node:crypto'
-
 import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js'
+
 import { afterEach, describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
 
 import { Store } from './store'
 import { openStoreOnDisk, removeStoresOnDisk } from './store.fixtures'

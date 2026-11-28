@@ -1,12 +1,13 @@
+import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 
-import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
-
 import type { FetchLike } from '../../../src/standup.types'
+import type { SchedulerDeps } from './schedule.types'
+
+import { bodyText } from '../../../src/testing/body-text'
 import { AccountError, createTokenRefresher } from '../accounts/accounts'
 import { Store } from '../store/store'
 import { startConnection } from '../store/store.fixtures'
-
 import {
     describeSchedule,
     nextRunAt,
@@ -15,15 +16,14 @@ import {
     startScheduler,
 } from './schedule'
 import { CATCH_UP_LIMIT_MS } from './schedule.constants'
-import type { SchedulerDeps } from './schedule.types'
 
 const WEBHOOK = 'https://hooks.slack.com/services/T/B/X'
 const WEEKDAYS_0930 = {
+    days: '1,2,3,4,5',
     time: '09:30',
     timezone: 'Europe/Istanbul',
-    days: '1,2,3,4,5',
 }
-// Monday 12 October 2026, 09:30 in Istanbul (UTC+3).
+
 const MONDAY_0930 = Date.parse('2026-10-12T06:30:00Z')
 
 let store: Store
@@ -32,10 +32,9 @@ let deps: SchedulerDeps
 let posted: string[]
 let clock: number
 
-// Stands in for two GitLab hosts with no activity, and the Slack webhook.
 const fakeFetch: FetchLike = async (url, init) => {
     if (url === WEBHOOK) {
-        posted.push(String(init?.body))
+        posted.push(bodyText(init))
         return new Response('ok')
     }
     if (url.endsWith('/api/v4/user')) {
@@ -46,14 +45,14 @@ const fakeFetch: FetchLike = async (url, init) => {
 
 function linkGitLab(host: string): void {
     store.accounts.add({
-        connectionId,
-        provider: 'gitlab',
-        host,
-        username: 'ilker',
-        source: 'pat',
         accessToken: 'glpat',
-        refreshToken: null,
+        connectionId,
         expiresAt: null,
+        host,
+        provider: 'gitlab',
+        refreshToken: null,
+        source: 'pat',
+        username: 'ilker',
     })
 }
 
@@ -65,7 +64,10 @@ beforeEach(() => {
     deps = {
         fetchImpl: fakeFetch,
         freshAccessToken: createTokenRefresher(
-            { resolve: () => undefined, refresh: () => Promise.reject() },
+            {
+                refresh: () => Promise.reject(new Error('refresh failed')),
+                resolve: () => undefined,
+            },
             store.accounts
         ),
         now: () => clock,
@@ -94,9 +96,9 @@ describe('nextRunAt', () => {
 
 describe('parseSchedule', () => {
     const valid = {
+        days: ['5', '1', '1'],
         time: '09:30',
         timezone: 'Europe/Istanbul',
-        days: ['5', '1', '1'],
     }
 
     test('keeps each day once, in order', () => {
@@ -169,7 +171,7 @@ describe('runDueSchedules', () => {
 
     test('posts once when two servers run the same due schedule', async () => {
         linkGitLab('git.one.com')
-        // A second process sharing the database during a deploy overlap.
+
         const other: SchedulerDeps = { ...deps }
         await Promise.all([runDueSchedules(deps), runDueSchedules(other)])
         expect(posted).toHaveLength(1)
@@ -231,7 +233,7 @@ describe('runDueSchedules', () => {
 
         expect(posted).toHaveLength(1)
         expect(posted[0]).toContain('gitlab · git.one.com · ilker')
-        // The channel gets a fixed sentence, never the error text.
+
         expect(posted[0]).toContain('Could not read this account right now.')
         expect(posted[0]).not.toContain('500')
         const schedule = store.schedules.get(connectionId)!
@@ -381,14 +383,14 @@ describe('startScheduler', () => {
             store.connections.setWebhook(id, { kind: 'slack', url: WEBHOOK })
             store.schedules.set(id, WEEKDAYS_0930, MONDAY_0930)
             store.accounts.add({
-                connectionId: id,
-                provider: 'gitlab',
-                host,
-                username: 'ilker',
-                source: 'pat',
                 accessToken: 'glpat',
-                refreshToken: null,
+                connectionId: id,
                 expiresAt: null,
+                host,
+                provider: 'gitlab',
+                refreshToken: null,
+                source: 'pat',
+                username: 'ilker',
             })
         }
         let started = () => {}

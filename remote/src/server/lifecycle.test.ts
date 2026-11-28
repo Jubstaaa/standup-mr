@@ -1,9 +1,9 @@
-import { createServer } from 'node:http'
 import type { Server } from 'node:http'
-import { connect } from 'node:net'
 
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import express from 'express'
+import { createServer } from 'node:http'
+import { connect } from 'node:net'
 
 import { listen, shutdown } from './lifecycle'
 
@@ -58,12 +58,12 @@ describe('shutdown', () => {
         const order: string[] = []
         const code = await new Promise<number>(resolve => {
             void shutdown({
+                closeStore: () => order.push('store'),
+                exit: resolve,
                 server,
                 stopScheduler: async () => {
                     order.push('scheduler')
                 },
-                closeStore: () => order.push('store'),
-                exit: resolve,
                 timeoutMs: 1_000,
             })
         })
@@ -75,7 +75,7 @@ describe('shutdown', () => {
     test('forces the exit when closing hangs', async () => {
         const server = await started()
         const address = server.address()
-        // An idle keep-alive client keeps server.close() from finishing.
+
         const socket = connect(
             typeof address === 'object' && address ? address.port : 0,
             '127.0.0.1'
@@ -85,10 +85,10 @@ describe('shutdown', () => {
         try {
             const code = await new Promise<number>(resolve => {
                 void shutdown({
-                    server,
-                    stopScheduler: () => new Promise<void>(() => {}),
                     closeStore: () => {},
                     exit: resolve,
+                    server,
+                    stopScheduler: () => new Promise<void>(() => {}),
                     timeoutMs: 50,
                 })
             })
@@ -105,12 +105,12 @@ describe('shutdown', () => {
         try {
             const code = await new Promise<number>(resolve => {
                 void shutdown({
-                    server,
-                    stopScheduler: async () => {},
                     closeStore: () => {
                         throw new Error('database is locked')
                     },
                     exit: resolve,
+                    server,
+                    stopScheduler: async () => {},
                     timeoutMs: 1_000,
                 })
             })

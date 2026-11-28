@@ -1,15 +1,15 @@
-interface AppCredentials {
-    clientId: string
-    clientSecret: string
-}
-
 export interface RemoteConfig {
     baseUrl: URL
     blockedAddresses: string[]
     databasePath: string
     encryptionKey: Buffer
-    github?: AppCredentials
-    githubAppSlug?: string
-    gitlab?: AppCredentials
+    github?: AppCredentials | undefined
+    githubAppSlug?: string | undefined
+    gitlab?: AppCredentials | undefined
     port: number
+}
+
+interface AppCredentials {
+    clientId: string
+    clientSecret: string
 }

@@ -56,7 +56,6 @@ describe('resolveToken', () => {
     })
 
     it('sends the env token only to its own host', () => {
-        // env token belongs to envHost; a call for another host must not get it
         expect(
             resolveToken(
                 'github.com',

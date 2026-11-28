@@ -2,13 +2,6 @@ import { execFileSync } from 'node:child_process'
 
 import { CLI_TIMEOUT_MS } from './config.constants'
 
-export class ConfigError extends Error {
-    constructor(message: string) {
-        super(message)
-        this.name = 'ConfigError'
-    }
-}
-
 export interface ProviderLabels {
     cli: string
     envHost: string
@@ -17,20 +10,60 @@ export interface ProviderLabels {
     name: string
 }
 
+export class ConfigError extends Error {
+    constructor(message: string) {
+        super(message)
+        this.name = 'ConfigError'
+    }
+}
+
 export const GITLAB_LABELS: ProviderLabels = {
-    name: 'GitLab',
     cli: 'glab',
     envHost: 'GITLAB_HOST',
     envToken: 'GITLAB_TOKEN',
     login: host => `glab auth login --hostname ${host}`,
+    name: 'GitLab',
 }
 
 export const GITHUB_LABELS: ProviderLabels = {
-    name: 'GitHub',
     cli: 'gh',
     envHost: 'GITHUB_HOST',
     envToken: 'GITHUB_TOKEN',
     login: host => `gh auth login --hostname ${host}`,
+    name: 'GitHub',
+}
+
+interface ExecFailure {
+    code?: string
+    signal?: NodeJS.Signals | null
+    status?: null | number
+}
+
+export function ghHosts(): string[] {
+    return parseLoggedInHosts(cliStatus('gh'))
+}
+
+export function ghToken(host: string): string {
+    return cliCapture('gh', ['auth', 'token', '--hostname', host])
+}
+
+export function glabHosts(): string[] {
+    return parseLoggedInHosts(cliStatus('glab'))
+}
+
+export function glabToken(host: string): string {
+    return cliCapture('glab', ['config', 'get', 'token', '--host', host])
+}
+
+export function parseGlabHosts(statusOutput: string): string[] {
+    return parseLoggedInHosts(statusOutput)
+}
+
+export function parseLoggedInHosts(statusOutput: string): string[] {
+    const hosts = [...statusOutput.matchAll(/Logged in to (\S+)/g)].flatMap(
+        match => (match[1] ? [match[1]] : [])
+    )
+    return [...new Set(hosts)].sort()
 }
 
 export function resolveHost(
@@ -43,7 +76,8 @@ export function resolveHost(
     if (envHost) return envHost
 
     const hosts = hostList ?? []
-    if (hosts.length === 1) return hosts[0]!
+    const [only] = hosts
+    if (hosts.length === 1 && only) return only
     if (hosts.length === 0) {
         throw new ConfigError(
             `No ${labels.name} host configured. Pass --host, set ${labels.envHost}, ` +
@@ -65,9 +99,7 @@ export function resolveToken(
     envHost?: string
 ): string {
     if (cliToken) return cliToken
-    // The env token belongs to envHost only. A host from a tool call that
-    // does not match must never receive it, or a prompt-injected host could
-    // walk off with the user's token.
+
     if (envToken && (envHost === undefined || host === envHost)) return envToken
     if (lookup) {
         const token = lookup(host)
@@ -79,26 +111,12 @@ export function resolveToken(
     )
 }
 
-interface ExecFailure {
-    code?: string
-    signal?: NodeJS.Signals | null
-    status?: number | null
-}
-
-// A missing cli or a non-zero exit (not logged in, unknown host) means "no
-// token here"; a timeout or a crash is a broken cli the user has to see.
-function meansNoToken(error: unknown): boolean {
-    const failure = error as ExecFailure
-    if (failure.code === 'ENOENT') return true
-    return typeof failure.status === 'number' && failure.status !== 0
-}
-
 function cliCapture(cli: string, args: string[]): string {
     try {
         return execFileSync(cli, args, {
             encoding: 'utf8',
-            timeout: CLI_TIMEOUT_MS,
             stdio: ['ignore', 'pipe', 'ignore'],
+            timeout: CLI_TIMEOUT_MS,
         }).trim()
     } catch (error) {
         if (meansNoToken(error)) return ''
@@ -118,39 +136,17 @@ function cliStatus(cli: string): string {
     try {
         return execFileSync(cli, ['auth', 'status'], {
             encoding: 'utf8',
-            timeout: CLI_TIMEOUT_MS,
             stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: CLI_TIMEOUT_MS,
         })
     } catch (error) {
-        const result = error as { stdout?: string; stderr?: string }
+        const result = error as { stderr?: string; stdout?: string }
         return `${result.stdout ?? ''}${result.stderr ?? ''}`
     }
 }
 
-export function parseLoggedInHosts(statusOutput: string): string[] {
-    const hosts = [...statusOutput.matchAll(/Logged in to (\S+)/g)].map(
-        match => match[1]!
-    )
-    return [...new Set(hosts)].sort()
-}
-
-/** @deprecated glab and gh print the same status: use parseLoggedInHosts. */
-export function parseGlabHosts(statusOutput: string): string[] {
-    return parseLoggedInHosts(statusOutput)
-}
-
-export function glabHosts(): string[] {
-    return parseLoggedInHosts(cliStatus('glab'))
-}
-
-export function glabToken(host: string): string {
-    return cliCapture('glab', ['config', 'get', 'token', '--host', host])
-}
-
-export function ghHosts(): string[] {
-    return parseLoggedInHosts(cliStatus('gh'))
-}
-
-export function ghToken(host: string): string {
-    return cliCapture('gh', ['auth', 'token', '--hostname', host])
+function meansNoToken(error: unknown): boolean {
+    const failure = error as ExecFailure
+    if (failure.code === 'ENOENT') return true
+    return typeof failure.status === 'number' && failure.status !== 0
 }

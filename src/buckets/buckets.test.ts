@@ -6,9 +6,9 @@ const TODAY = new Date(2026, 7, 28)
 
 function mr(overrides: Record<string, unknown> = {}) {
     return {
-        project: 'acme/web',
         draft: false,
-        pipeline: 'success' as string | null,
+        pipeline: 'success' as null | string,
+        project: 'acme/web',
         unresolved: 0,
         updated: '2026-08-27',
         ...overrides,
@@ -46,8 +46,8 @@ describe('classify', () => {
 describe('markMissingPipelines', () => {
     it('flags a pipeline-less merge request when the project has CI elsewhere', () => {
         const rows = [
-            mr({ project: 'acme/web', pipeline: null }),
-            mr({ project: 'acme/web', pipeline: 'success' }),
+            mr({ pipeline: null, project: 'acme/web' }),
+            mr({ pipeline: 'success', project: 'acme/web' }),
         ]
         markMissingPipelines(rows)
         expect(rows[0]).toMatchObject({ pipelineMissing: true })
@@ -56,8 +56,8 @@ describe('markMissingPipelines', () => {
 
     it('does not flag a project with no CI at all', () => {
         const rows = [
-            mr({ project: 'acme/docs', pipeline: null }),
-            mr({ project: 'acme/docs', pipeline: null }),
+            mr({ pipeline: null, project: 'acme/docs' }),
+            mr({ pipeline: null, project: 'acme/docs' }),
         ]
         markMissingPipelines(rows)
         expect(
@@ -71,8 +71,8 @@ describe('markMissingPipelines', () => {
 
     it('scopes the check per project', () => {
         const rows = [
-            mr({ project: 'acme/docs', pipeline: null }),
-            mr({ project: 'acme/web', pipeline: 'success' }),
+            mr({ pipeline: null, project: 'acme/docs' }),
+            mr({ pipeline: 'success', project: 'acme/web' }),
         ]
         markMissingPipelines(rows)
         expect(rows[0]).toMatchObject({ pipelineMissing: false })

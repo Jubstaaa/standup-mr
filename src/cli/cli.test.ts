@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import { execFileSync, spawn } from 'node:child_process'
 import {
     cpSync,
@@ -11,8 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { afterEach, describe, expect, it, spyOn } from 'bun:test'
-
+import { bodyText } from '../testing/body-text'
 import { main } from './cli'
 
 const repoRoot = join(import.meta.dir, '..', '..')
@@ -36,7 +36,7 @@ const canRunSymlinkTest = ensureBuilt()
 function spyOutputs() {
     const stdout = spyOn(process.stdout, 'write').mockImplementation(() => true)
     const stderr = spyOn(process.stderr, 'write').mockImplementation(() => true)
-    return { stdout, stderr }
+    return { stderr, stdout }
 }
 
 describe('main', () => {
@@ -47,7 +47,7 @@ describe('main', () => {
     })
 
     it('prints usage and returns 1 for a bare invocation', async () => {
-        const { stdout, stderr } = spyOutputs()
+        const { stderr, stdout } = spyOutputs()
 
         const code = await main([])
 
@@ -59,7 +59,7 @@ describe('main', () => {
     })
 
     it('prints usage and returns 0 for --help', async () => {
-        const { stdout, stderr } = spyOutputs()
+        const { stderr, stdout } = spyOutputs()
 
         const code = await main(['--help'])
 
@@ -70,7 +70,7 @@ describe('main', () => {
     })
 
     it('names an unknown command on stderr and returns 1', async () => {
-        const { stdout, stderr } = spyOutputs()
+        const { stderr, stdout } = spyOutputs()
 
         const code = await main(['bogus'])
 
@@ -81,7 +81,7 @@ describe('main', () => {
     })
 
     it('returns 1 for post without --slack or --discord', async () => {
-        const { stdout, stderr } = spyOutputs()
+        const { stderr, stdout } = spyOutputs()
         const fetchSpy = spyOn(globalThis, 'fetch').mockRejectedValue(
             new Error('fetch must not be called without --slack or --discord')
         )
@@ -95,7 +95,7 @@ describe('main', () => {
     })
 
     it('returns 1 for post with whitespace-only text', async () => {
-        const { stdout, stderr } = spyOutputs()
+        const { stderr, stdout } = spyOutputs()
         const fetchSpy = spyOn(globalThis, 'fetch').mockRejectedValue(
             new Error('fetch must not be called for whitespace-only text')
         )
@@ -115,7 +115,7 @@ describe('main', () => {
     })
 
     it('posts a slack payload under the text field', async () => {
-        const { stdout, stderr } = spyOutputs()
+        const { stderr, stdout } = spyOutputs()
         const fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(
             new Response('ok', { status: 200 })
         )
@@ -131,7 +131,7 @@ describe('main', () => {
         expect(code).toBe(0)
         expect(fetchSpy).toHaveBeenCalledTimes(1)
         const [, init] = fetchSpy.mock.calls[0]!
-        expect(JSON.parse(String((init as RequestInit).body))).toEqual({
+        expect(JSON.parse(bodyText(init))).toEqual({
             text: 'hello',
         })
         stdout.mockRestore()
@@ -139,7 +139,7 @@ describe('main', () => {
     })
 
     it('posts a discord payload under the content field, not text', async () => {
-        const { stdout, stderr } = spyOutputs()
+        const { stderr, stdout } = spyOutputs()
         const fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(
             new Response('ok', { status: 200 })
         )
@@ -155,16 +155,16 @@ describe('main', () => {
         expect(code).toBe(0)
         expect(fetchSpy).toHaveBeenCalledTimes(1)
         const [, init] = fetchSpy.mock.calls[0]!
-        expect(JSON.parse(String((init as RequestInit).body))).toEqual({
-            content: 'hi',
+        expect(JSON.parse(bodyText(init))).toEqual({
             allowed_mentions: { parse: [] },
+            content: 'hi',
         })
         stdout.mockRestore()
         stderr.mockRestore()
     })
 
     it('prints markdown, not JSON, when --markdown is passed', async () => {
-        const { stdout, stderr } = spyOutputs()
+        const { stderr, stdout } = spyOutputs()
         const fakeFetch = (async (url: unknown) => {
             const target = String(url)
             if (target.includes('/api/v4/user')) {
@@ -192,13 +192,15 @@ describe('main', () => {
         expect(fetchSpy).toHaveBeenCalled()
         const output = String(stdout.mock.calls[0]![0])
         expect(output.startsWith('# ')).toBe(true)
-        expect(() => JSON.parse(output)).toThrow()
+        expect(() => {
+            JSON.parse(output)
+        }).toThrow()
         stdout.mockRestore()
         stderr.mockRestore()
     })
 
     it('routes --provider github to the github api', async () => {
-        const { stdout, stderr } = spyOutputs()
+        const { stderr, stdout } = spyOutputs()
         const urls: string[] = []
         const fakeFetch = (async (url: unknown) => {
             const target = String(url)
@@ -245,7 +247,7 @@ describe('main', () => {
     })
 
     it('names both providers in the usage text', async () => {
-        const { stdout, stderr } = spyOutputs()
+        const { stderr, stdout } = spyOutputs()
 
         await main(['--help'])
 
@@ -257,7 +259,7 @@ describe('main', () => {
     })
 
     it('prints the standup skill body, without its YAML frontmatter, for instructions', async () => {
-        const { stdout, stderr } = spyOutputs()
+        const { stderr, stdout } = spyOutputs()
 
         const code = await main(['instructions'])
 
@@ -287,7 +289,7 @@ describe('symlinked entry point', () => {
                 })
                 expect(output).toContain('standup')
             } finally {
-                rmSync(dir, { recursive: true, force: true })
+                rmSync(dir, { force: true, recursive: true })
             }
         })
 
@@ -303,7 +305,7 @@ describe('symlinked entry point', () => {
                 expect(output).toContain('# Standup Note')
                 expect(output).not.toContain('name: standup')
             } finally {
-                rmSync(dir, { recursive: true, force: true })
+                rmSync(dir, { force: true, recursive: true })
             }
         })
     }
@@ -322,7 +324,7 @@ describe('instructions command failure', () => {
                 join(dir, 'package.json'),
                 JSON.stringify({ type: 'module' })
             )
-            // An installed copy has its runtime dependencies next to it.
+
             symlinkSync(
                 join(repoRoot, 'node_modules'),
                 join(dir, 'node_modules')
@@ -343,14 +345,12 @@ describe('instructions command failure', () => {
                     join(dir, 'skills', 'standup', 'SKILL.md')
                 )
             } finally {
-                rmSync(dir, { recursive: true, force: true })
+                rmSync(dir, { force: true, recursive: true })
             }
         })
     }
 })
 
-// Completes an MCP initialize handshake and a tools/list over stdio, and
-// checks the server writes nothing else to stdout.
 async function expectMcpHandshake(command: string, args: string[]) {
     const child = spawn(command, [...args, 'mcp'], {
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -392,24 +392,24 @@ async function expectMcpHandshake(command: string, args: string[]) {
 
     try {
         send({
-            jsonrpc: '2.0',
             id: 1,
+            jsonrpc: '2.0',
             method: 'initialize',
             params: {
-                protocolVersion: '2024-11-05',
                 capabilities: {},
                 clientInfo: {
                     name: 'standup-mr-test',
                     version: '1.0.0',
                 },
+                protocolVersion: '2024-11-05',
             },
         })
         await waitForLines(1)
 
         send({ jsonrpc: '2.0', method: 'notifications/initialized' })
         send({
-            jsonrpc: '2.0',
             id: 2,
+            jsonrpc: '2.0',
             method: 'tools/list',
             params: {},
         })
@@ -424,7 +424,7 @@ async function expectMcpHandshake(command: string, args: string[]) {
 
         const toolsResponse = JSON.parse(lines[1]!)
         const toolNames = (
-            toolsResponse.result.tools as Array<{ name: string }>
+            toolsResponse.result.tools as { name: string }[]
         ).map(tool => tool.name)
         expect(toolNames.sort()).toEqual([
             'get_note_instructions',
@@ -433,10 +433,10 @@ async function expectMcpHandshake(command: string, args: string[]) {
         ])
 
         const tool = (
-            toolsResponse.result.tools as Array<{
-                name: string
+            toolsResponse.result.tools as {
                 inputSchema: { properties?: Record<string, unknown> }
-            }>
+                name: string
+            }[]
         ).find(row => row.name === 'get_standup_data')!
         expect(Object.keys(tool.inputSchema.properties ?? {}).sort()).toEqual([
             'host',
@@ -468,7 +468,7 @@ describe('mcp command', () => {
                 join(checkout, 'src', 'cli', 'cli.ts'),
             ])
         } finally {
-            rmSync(checkout, { recursive: true, force: true })
+            rmSync(checkout, { force: true, recursive: true })
         }
     }, 10000)
 

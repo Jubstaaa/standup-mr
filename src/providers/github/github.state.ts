@@ -1,24 +1,15 @@
-import { FAILED_CONCLUSIONS } from './github.constants'
 import type { CheckRun, PullReview } from './github.types'
 
-export function normalizeChecks(runs: CheckRun[]): {
-    pipeline: string | null
-    pipelineId: number | null
-} {
-    if (runs.length === 0) return { pipeline: null, pipelineId: null }
+import { FAILED_CONCLUSIONS } from './github.constants'
 
-    const failed = runs.find(
-        run => run.conclusion !== null && FAILED_CONCLUSIONS.has(run.conclusion)
-    )
-    if (failed) return { pipeline: 'failed', pipelineId: failed.id }
+export function approvedBy(reviews: PullReview[], login: string): boolean {
+    return latestStateByReviewer(reviews).get(login) === 'APPROVED'
+}
 
-    if (runs.some(run => run.status !== 'completed')) {
-        return { pipeline: 'running', pipelineId: null }
-    }
-    if (runs.some(run => run.conclusion === 'cancelled')) {
-        return { pipeline: 'canceled', pipelineId: null }
-    }
-    return { pipeline: 'success', pipelineId: null }
+export function countChangesRequested(reviews: PullReview[]): number {
+    return [...latestStateByReviewer(reviews).values()].filter(
+        state => state === 'CHANGES_REQUESTED'
+    ).length
 }
 
 export function latestStateByReviewer(
@@ -34,12 +25,22 @@ export function latestStateByReviewer(
     return latest
 }
 
-export function countChangesRequested(reviews: PullReview[]): number {
-    return [...latestStateByReviewer(reviews).values()].filter(
-        state => state === 'CHANGES_REQUESTED'
-    ).length
-}
+export function normalizeChecks(runs: CheckRun[]): {
+    pipeline: null | string
+    pipelineId: null | number
+} {
+    if (runs.length === 0) return { pipeline: null, pipelineId: null }
 
-export function approvedBy(reviews: PullReview[], login: string): boolean {
-    return latestStateByReviewer(reviews).get(login) === 'APPROVED'
+    const failed = runs.find(
+        run => run.conclusion !== null && FAILED_CONCLUSIONS.has(run.conclusion)
+    )
+    if (failed) return { pipeline: 'failed', pipelineId: failed.id }
+
+    if (runs.some(run => run.status !== 'completed')) {
+        return { pipeline: 'running', pipelineId: null }
+    }
+    if (runs.some(run => run.conclusion === 'cancelled')) {
+        return { pipeline: 'canceled', pipelineId: null }
+    }
+    return { pipeline: 'success', pipelineId: null }
 }

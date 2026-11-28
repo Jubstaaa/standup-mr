@@ -1,12 +1,8 @@
-export type ProviderKind = 'gitlab' | 'github'
-
-export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>
-
-export type Bucket = 'ready' | 'blocked' | 'draft' | 'stale'
-
-export interface Identity {
-    id: number
-    username: string
+export interface ActiveDay {
+    date: string
+    events: ActivityEvent[]
+    gapDays: number
+    label: string
 }
 
 export interface ActivityEvent {
@@ -20,14 +16,34 @@ export interface ActivityEvent {
     title: string
 }
 
+export interface Blocker {
+    errors: string[]
+    job: string
+    mr: number
+    project: string
+    provider: ProviderKind
+    stage: string
+    title: string
+    url: string
+}
+
+export type Bucket = 'blocked' | 'draft' | 'ready' | 'stale'
+
+export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>
+
+export interface Identity {
+    id: number
+    username: string
+}
+
 export interface MergeRequest {
     branch: string
     bucket: Bucket
     draft: boolean
     iid: number
-    mergeStatus: string | null
-    pipeline: string | null
-    pipelineId: number | null
+    mergeStatus: null | string
+    pipeline: null | string
+    pipelineId: null | number
     pipelineMissing: boolean
     project: string
     projectId: number
@@ -38,6 +54,8 @@ export interface MergeRequest {
     updated: string
     url: string
 }
+
+export type ProviderKind = 'github' | 'gitlab'
 
 export interface Review {
     approvedByMe: boolean
@@ -50,24 +68,6 @@ export interface Review {
     title: string
     updated: string
     url: string
-}
-
-export interface Blocker {
-    errors: string[]
-    job: string
-    mr: number
-    project: string
-    provider: ProviderKind
-    stage: string
-    title: string
-    url: string
-}
-
-export interface ActiveDay {
-    date: string
-    events: ActivityEvent[]
-    gapDays: number
-    label: string
 }
 
 export interface StandupReport {

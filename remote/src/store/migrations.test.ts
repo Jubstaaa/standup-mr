@@ -1,9 +1,8 @@
+import { Database } from 'bun:sqlite'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-
-import { Database } from 'bun:sqlite'
-import { describe, expect, spyOn, test } from 'bun:test'
 
 import { migrate, MIGRATIONS, schemaVersion } from './migrations'
 
@@ -36,10 +35,9 @@ describe('migrate', () => {
 
     test('adopts a database built before versioning without losing rows', () => {
         const db = new Database(':memory:')
-        // What every release before versioning ran on open: the first
-        // migration's SQL, with user_version left at 0.
+
         migrate(db, MIGRATIONS.slice(0, 1))
-        db.exec('PRAGMA user_version = 0')
+        db.run('PRAGMA user_version = 0')
         db.query(
             'INSERT INTO connections (id, created_at, last_used_at) VALUES (?, ?, ?)'
         ).run('live', 1, 2)
@@ -97,7 +95,7 @@ describe('migrate', () => {
 
     test('rebuilding a parent table keeps the rows that reference it', () => {
         const db = new Database(':memory:')
-        db.exec('PRAGMA foreign_keys = ON')
+        db.run('PRAGMA foreign_keys = ON')
         migrate(db, [
             `CREATE TABLE parent (id TEXT PRIMARY KEY);
              CREATE TABLE child (id TEXT, parent_id TEXT REFERENCES parent(id) ON DELETE CASCADE);
@@ -139,7 +137,7 @@ describe('migrate', () => {
     test('leaves a database a newer release migrated untouched', () => {
         const db = new Database(':memory:')
         migrate(db, MIGRATIONS)
-        db.exec(`PRAGMA user_version = ${MIGRATIONS.length + 1}`)
+        db.run(`PRAGMA user_version = ${MIGRATIONS.length + 1}`)
         migrate(db, MIGRATIONS)
         expect(schemaVersion(db)).toBe(MIGRATIONS.length + 1)
     })
@@ -147,7 +145,7 @@ describe('migrate', () => {
     test('hands a shared instance to each connection signed in with it', () => {
         const db = new Database(':memory:')
         migrate(db, MIGRATIONS.slice(0, 1))
-        db.exec(`
+        db.run(`
             INSERT INTO connections (id, created_at, last_used_at) VALUES
                 ('alice', 1, 1), ('bob', 1, 1), ('carol', 1, 1);
             INSERT INTO accounts (id, connection_id, provider, host, username, source, access_token)
@@ -177,22 +175,22 @@ describe('migrate', () => {
                 .all()
         ).toEqual([
             {
+                client_id: 'shared',
                 connection_id: 'alice',
                 host: 'git.example.com',
-                client_id: 'shared',
                 verified_at: 2,
             },
             {
+                client_id: 'shared',
                 connection_id: 'bob',
                 host: 'git.example.com',
-                client_id: 'shared',
                 verified_at: 2,
             },
         ])
         expect(db.query('SELECT COUNT(*) AS n FROM accounts').get()).toEqual({
             n: 3,
         })
-        // The shared table stays as it was, for the previous release.
+
         expect(db.query('SELECT COUNT(*) AS n FROM instances').get()).toEqual({
             n: 2,
         })
@@ -200,7 +198,7 @@ describe('migrate', () => {
 
     test('does not check references when no migration ran', () => {
         const db = new Database(':memory:')
-        db.exec(`CREATE TABLE parent (id TEXT PRIMARY KEY);
+        db.run(`CREATE TABLE parent (id TEXT PRIMARY KEY);
                  CREATE TABLE child (id TEXT, parent_id TEXT REFERENCES parent(id));
                  INSERT INTO child VALUES ('c', 'missing');`)
         expect(() => migrate(db, [])).not.toThrow()
@@ -212,20 +210,18 @@ describe('migrate', () => {
         const holder = new Database(path, { create: true })
         const waiting = new Database(path)
         try {
-            holder.exec('BEGIN IMMEDIATE')
+            holder.run('BEGIN IMMEDIATE')
             expect(() => migrate(waiting, ['CREATE TABLE a (x)'])).toThrow(
                 /lock the database/
             )
         } finally {
-            holder.exec('ROLLBACK')
+            holder.run('ROLLBACK')
             holder.close()
             waiting.close()
-            rmSync(dir, { recursive: true, force: true })
+            rmSync(dir, { force: true, recursive: true })
         }
     })
 
-    // An unhealthy deploy rolls back to the previous image, which still
-    // reads and writes the shared table with these statements.
     test('keeps the previous release working on a migrated database', () => {
         const db = new Database(':memory:')
         migrate(db, MIGRATIONS)

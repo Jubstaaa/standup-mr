@@ -1,5 +1,3 @@
-// Palette lifted from the project icon: its navy ground, the pale branch and
-// the red merge dot. Red is spent in one place only — the merge line.
 export const PAGE_STYLE = `
 :root {
     color-scheme: light dark;

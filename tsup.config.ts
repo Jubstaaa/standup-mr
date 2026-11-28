@@ -2,24 +2,24 @@ import { defineConfig } from 'tsup'
 
 export default defineConfig([
     {
+        banner: { js: '#!/usr/bin/env node' },
+        clean: true,
+        dts: true,
         entry: {
-            index: 'src/index.ts',
             cli: 'src/cli/cli.ts',
+            index: 'src/index.ts',
         },
         format: ['esm'],
         target: 'node22',
-        dts: true,
-        clean: true,
-        banner: { js: '#!/usr/bin/env node' },
     },
     {
+        banner: { js: '#!/usr/bin/env node' },
+        clean: false,
+        dts: false,
         entry: {
             'mcp/server': 'mcp/server.ts',
         },
         format: ['esm'],
         target: 'node22',
-        dts: false,
-        clean: false,
-        banner: { js: '#!/usr/bin/env node' },
     },
 ])

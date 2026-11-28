@@ -1,12 +1,12 @@
 export interface BucketInput {
     draft: boolean
-    pipeline: string | null
+    pipeline: null | string
     unresolved: number
     updated: string
 }
 
 export interface PipelineInput {
-    pipeline: string | null
+    pipeline: null | string
     pipelineMissing?: boolean
     project: string
 }

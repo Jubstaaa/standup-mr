@@ -1,10 +1,10 @@
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 
-import { beforeEach, describe, expect, test } from 'bun:test'
+import type { ScheduleSettings } from './store.types'
 
 import { Store } from './store'
 import { startConnection } from './store.fixtures'
-import type { ScheduleSettings } from './store.types'
 
 const SETTINGS: ScheduleSettings = {
     days: '1-5',

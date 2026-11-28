@@ -1,5 +1,5 @@
 export interface UpstreamTokens {
     accessToken: string
-    expiresAt: number | null
-    refreshToken: string | null
+    expiresAt: null | number
+    refreshToken: null | string
 }

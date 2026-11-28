@@ -6,8 +6,8 @@ import { GitLabProvider } from './gitlab'
 
 function jsonResponse(body: unknown): Response {
     return new Response(JSON.stringify(body), {
-        status: 200,
         headers: { 'content-type': 'application/json' },
+        status: 200,
     })
 }
 
@@ -108,8 +108,8 @@ describe('GitLabProvider transient failures', () => {
             calls += 1
             if (calls === 1) return new Response('', { status: 503 })
             return new Response(JSON.stringify({ id: 7 }), {
-                status: 200,
                 headers: { 'content-type': 'application/json' },
+                status: 200,
             })
         }
         const gl = new GitLabProvider('gitlab.example.com', 'tok', flaky)

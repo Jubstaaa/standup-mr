@@ -2,9 +2,6 @@ import { z } from 'zod'
 
 export const scopesSchema = z.array(z.string())
 
-// A row that does not match is corruption or drift from an older release.
-// The message names what was being read but never echoes the value, which
-// may be a decrypted secret.
 export function parseStored<T>(
     schema: z.ZodType<T>,
     raw: string,

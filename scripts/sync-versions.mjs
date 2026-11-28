@@ -1,8 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 
-// Keep every manifest's version in step with package.json. npm runs this on
-// `npm version`, so one bump updates the plugin, marketplace, Gemini and
-// MCP-registry manifests the release workflow checks.
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version
 
 const manifests = [

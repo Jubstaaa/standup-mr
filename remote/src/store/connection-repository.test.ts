@@ -1,16 +1,15 @@
+import { afterEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 
-import { afterEach, describe, expect, test } from 'bun:test'
+import type { Webhook } from './store.types'
 
 import { seal } from '../crypto/crypto'
-
 import { Store } from './store'
 import {
     openStoreOnDisk,
     removeStoresOnDisk,
     startConnection,
 } from './store.fixtures'
-import type { Webhook } from './store.types'
 
 afterEach(removeStoresOnDisk)
 
@@ -46,14 +45,14 @@ describe('ConnectionRepository', () => {
         const store = new Store(':memory:', randomBytes(32))
         const { connectionId } = startConnection(store)
         store.accounts.add({
-            connectionId,
-            provider: 'github',
-            host: 'github.com',
-            username: 'ilker',
-            source: 'pat',
             accessToken: 'ghp',
-            refreshToken: null,
+            connectionId,
             expiresAt: null,
+            host: 'github.com',
+            provider: 'github',
+            refreshToken: null,
+            source: 'pat',
+            username: 'ilker',
         })
         store.connections.delete(connectionId)
         expect(store.accounts.list(connectionId)).toEqual([])

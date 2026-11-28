@@ -1,5 +1,10 @@
 import { z } from 'zod'
 
+import type { ToolResult } from '../src/mcp-tools/mcp-tools'
+import type { WebhookKind } from '../src/notify/notify.types'
+import type { Provider } from '../src/providers/base/base.types'
+import type { StandupReport } from '../src/standup.types'
+
 import {
     failure,
     HOST_SCHEMA,
@@ -7,34 +12,30 @@ import {
     POST_TEXT_ARG_SCHEMA,
     text,
 } from '../src/mcp-tools/mcp-tools'
-import type { ToolResult } from '../src/mcp-tools/mcp-tools'
 import { inferWebhookKind, postWebhook } from '../src/notify/notify'
-import type { WebhookKind } from '../src/notify/notify.types'
-import type { Provider } from '../src/providers/base/base.types'
 import { connect } from '../src/providers/select'
 import { collect as collectReport } from '../src/report/report'
-import type { StandupReport } from '../src/standup.types'
 
 export interface CollectOptions {
-    host?: string
-    lang?: string
-    provider?: string
-    providerImpl?: Provider
-    token?: string
+    host?: string | undefined
+    lang?: string | undefined
+    provider?: string | undefined
+    providerImpl?: Provider | undefined
+    token?: string | undefined
 }
 
 export async function collect(
     options: CollectOptions = {}
 ): Promise<StandupReport> {
     return collectReport({
+        lang: options.lang,
         providerImpl:
             options.providerImpl ??
             connect({
-                provider: options.provider,
                 host: options.host,
+                provider: options.provider,
                 token: options.token,
             }),
-        lang: options.lang,
     })
 }
 
@@ -53,6 +54,13 @@ export const STANDUP_TOOL_DESCRIPTION =
     'returned, with `job: "unknown"`, so a red pipeline is never silently dropped.'
 
 export const STANDUP_TOOL_SCHEMA = {
+    host: HOST_SCHEMA.optional().describe(
+        'Self-hosted host, without a scheme, e.g. gitlab.example.com or ' +
+            'github.example.com. Required for GitLab, which has no default host; ' +
+            'optional for GitHub, which defaults to github.com. A recognisable host ' +
+            'also settles `provider` on its own, so the two are rarely both needed.'
+    ),
+    lang: LANG_ARG_SCHEMA,
     provider: z
         .enum(['github', 'gitlab'])
         .optional()
@@ -62,13 +70,6 @@ export const STANDUP_TOOL_SCHEMA = {
                 'of the gh / glab CLIs is logged in. Pass it when both are configured — ' +
                 'ambiguity fails the call rather than being guessed at.'
         ),
-    host: HOST_SCHEMA.optional().describe(
-        'Self-hosted host, without a scheme, e.g. gitlab.example.com or ' +
-            'github.example.com. Required for GitLab, which has no default host; ' +
-            'optional for GitHub, which defaults to github.com. A recognisable host ' +
-            'also settles `provider` on its own, so the two are rarely both needed.'
-    ),
-    lang: LANG_ARG_SCHEMA,
 }
 
 export type StandupToolArgs = z.infer<z.ZodObject<typeof STANDUP_TOOL_SCHEMA>>
@@ -79,13 +80,10 @@ export async function runStandupTool(
     args: StandupToolArgs,
     collector: Collector = collect
 ): Promise<ToolResult> {
-    // Only the three declared options reach the collector. A token is never
-    // accepted as a tool argument — credentials belong in the environment,
-    // not in a transcript.
     const report = await collector({
-        provider: args.provider,
         host: args.host,
         lang: args.lang,
+        provider: args.provider,
     })
     return text(JSON.stringify(report))
 }
@@ -103,7 +101,6 @@ export const POST_TOOL_DESCRIPTION =
     'rejects the message comes back as an error rather than a silent success.'
 
 export const POST_TOOL_SCHEMA = {
-    text: POST_TEXT_ARG_SCHEMA,
     kind: z
         .enum(['slack', 'discord', 'google-chat'])
         .optional()
@@ -114,6 +111,7 @@ export const POST_TOOL_SCHEMA = {
                 'Pass it only when the host is not recognisable, e.g. a proxy in front of ' +
                 'the real webhook.'
         ),
+    text: POST_TEXT_ARG_SCHEMA,
 }
 
 export type PostToolArgs = z.infer<z.ZodObject<typeof POST_TOOL_SCHEMA>>

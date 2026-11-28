@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 
 import { gitlabAt } from '../providers/gitlab/gitlab.tz.helpers'
-
 import { localAt } from './dates'
 
 describe('localAt', () => {
@@ -29,12 +28,12 @@ describe('GitLab times', () => {
 
     it('puts a late-evening utc event on the local next day', async () => {
         const [event] = await gitlabAt(late).getEvents(new Date(2026, 7, 20))
-        expect(event!.at).toBe('2026-08-28T02:30')
+        expect(event?.at).toBe('2026-08-28T02:30')
     })
 
     it('dates my merge requests by the local day', async () => {
         const [row] = await gitlabAt(late).getMyMrs(new Date(2026, 7, 28))
-        expect(row!.updated).toBe('2026-08-28')
+        expect(row?.updated).toBe('2026-08-28')
     })
 
     it('dates review requests by the local day', async () => {
@@ -42,6 +41,6 @@ describe('GitLab times', () => {
             { id: 1, username: 'me' },
             new Date(2026, 7, 28)
         )
-        expect(row!.updated).toBe('2026-08-28')
+        expect(row?.updated).toBe('2026-08-28')
     })
 })

@@ -1,34 +1,14 @@
+import { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { Database } from 'bun:sqlite'
-
-import { Store } from './store'
 import type { PendingAuthorization } from './store.types'
 
-export const BROWSER_SECRET = 'browser-secret'
+import { Store } from './store'
 
-export function startConnection(
-    store: Store,
-    now = 0,
-    pendingId = 'pending'
-): PendingAuthorization {
-    return store.authorizations.createPending(
-        {
-            pendingId,
-            browserSecret: BROWSER_SECRET,
-            clientId: 'claude',
-            codeChallenge: 'challenge',
-            redirectUri: 'https://claude.ai/api/mcp/auth_callback',
-            resource: null,
-            scopes: [],
-            state: 'xyz',
-        },
-        now
-    )
-}
+export const BROWSER_SECRET = 'browser-secret'
 
 interface StoreOnDisk {
     cleanup: () => void
@@ -38,10 +18,28 @@ interface StoreOnDisk {
     store: Store
 }
 
+export function startConnection(
+    store: Store,
+    now = 0,
+    pendingId = 'pending'
+): PendingAuthorization {
+    return store.authorizations.createPending(
+        {
+            browserSecret: BROWSER_SECRET,
+            clientId: 'claude',
+            codeChallenge: 'challenge',
+            pendingId,
+            redirectUri: 'https://claude.ai/api/mcp/auth_callback',
+            resource: null,
+            scopes: [],
+            state: 'xyz',
+        },
+        now
+    )
+}
+
 const opened: StoreOnDisk[] = []
 
-// A second connection to the same file lets a test write rows the store
-// itself never would, such as corrupt JSON.
 export function openStoreOnDisk(): StoreOnDisk {
     const dir = mkdtempSync(join(tmpdir(), 'standup-store-'))
     const path = join(dir, 'db')
@@ -51,14 +49,13 @@ export function openStoreOnDisk(): StoreOnDisk {
     const cleanup = () => {
         db.close()
         store.close()
-        rmSync(dir, { recursive: true, force: true })
+        rmSync(dir, { force: true, recursive: true })
     }
     const onDisk = { cleanup, db, key, path, store }
     opened.push(onDisk)
     return onDisk
 }
 
-// For afterEach: closes and deletes every store a test opened on disk.
 export function removeStoresOnDisk(): void {
     for (const onDisk of opened.splice(0)) onDisk.cleanup()
 }

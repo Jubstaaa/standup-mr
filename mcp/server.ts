@@ -1,11 +1,10 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { realpathSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-
 import { createStandupServer } from '../src/mcp-tools/mcp-tools'
-
 import {
     POST_TOOL_DESCRIPTION,
     POST_TOOL_SCHEMA,
@@ -17,15 +16,15 @@ import {
 
 export function createServer(): McpServer {
     return createStandupServer({
-        standup: {
-            description: STANDUP_TOOL_DESCRIPTION,
-            inputSchema: STANDUP_TOOL_SCHEMA,
-            run: async args => await runStandupTool(args),
-        },
         post: {
             description: POST_TOOL_DESCRIPTION,
             inputSchema: POST_TOOL_SCHEMA,
             run: async args => await runPostTool(args),
+        },
+        standup: {
+            description: STANDUP_TOOL_DESCRIPTION,
+            inputSchema: STANDUP_TOOL_SCHEMA,
+            run: async args => await runStandupTool(args),
         },
     })
 }

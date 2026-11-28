@@ -1,19 +1,15 @@
-import { randomBytes } from 'node:crypto'
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
 
 import { createTokenRefresher } from '../remote/src/accounts/accounts'
 import { Store } from '../remote/src/store/store'
 import { createRemoteServer } from '../remote/src/tools/tools'
-
 import { createServer } from './server'
 
-// What an MCP client is shown: names, titles, descriptions, hints, argument
-// keys and prompts. Both servers are pinned so a shared-code change cannot
-// alter either surface unnoticed.
 async function clientSurface(server: McpServer) {
     const [clientTransport, serverTransport] =
         InMemoryTransport.createLinkedPair()
@@ -26,19 +22,19 @@ async function clientSurface(server: McpServer) {
     await client.close()
 
     return {
+        prompts,
         tools: tools
             .map(tool => ({
-                name: tool.name,
-                title: tool.title,
-                description: tool.description,
                 annotations: tool.annotations,
+                description: tool.description,
                 inputKeys: Object.keys(
                     tool.inputSchema.properties ?? {}
                 ).sort(),
+                name: tool.name,
                 required: tool.inputSchema.required ?? [],
+                title: tool.title,
             }))
             .sort((a, b) => a.name.localeCompare(b.name)),
-        prompts,
     }
 }
 
@@ -52,7 +48,10 @@ test('the remote connector shows clients the same surface', async () => {
         connectionId: 'surface',
         fetchImpl: async () => new Response('ok'),
         freshAccessToken: createTokenRefresher(
-            { resolve: () => undefined, refresh: () => Promise.reject() },
+            {
+                refresh: () => Promise.reject(new Error('refresh failed')),
+                resolve: () => undefined,
+            },
             store.accounts
         ),
         now: () => 0,

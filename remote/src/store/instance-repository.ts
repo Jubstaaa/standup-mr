@@ -1,16 +1,16 @@
 import type { Database } from 'bun:sqlite'
 
 import type { ProviderKind } from '../../../src/standup.types'
-import { open, seal } from '../crypto/crypto'
-
 import type { Instance } from './store.types'
+
+import { open, seal } from '../crypto/crypto'
 
 interface InstanceRow {
     client_id: string
     client_secret: string
     host: string
     kind: ProviderKind
-    verified_at: number | null
+    verified_at: null | number
 }
 
 export class InstanceRepository {
@@ -31,17 +31,28 @@ export class InstanceRepository {
             .get(connectionId, kind, host)
         if (!row) return undefined
         return {
-            kind: row.kind,
-            host: row.host,
             clientId: row.client_id,
             clientSecret: open(this.key, row.client_secret),
+            host: row.host,
+            kind: row.kind,
             verifiedAt: row.verified_at,
         }
     }
 
-    // A connection may replace its own application while it is unproven.
-    // The first successful sign-in locks it, so the tokens it issued can
-    // still be refreshed.
+    markVerified(
+        connectionId: string,
+        kind: ProviderKind,
+        host: string,
+        now: number
+    ): void {
+        this.db
+            .query(
+                `UPDATE connection_instances SET verified_at = ?
+                 WHERE connection_id = ? AND kind = ? AND host = ? AND verified_at IS NULL`
+            )
+            .run(now, connectionId, kind, host)
+    }
+
     save(
         connectionId: string,
         instance: Omit<Instance, 'verifiedAt'>,
@@ -65,19 +76,5 @@ export class InstanceRepository {
                 now
             )
         return result.changes > 0
-    }
-
-    markVerified(
-        connectionId: string,
-        kind: ProviderKind,
-        host: string,
-        now: number
-    ): void {
-        this.db
-            .query(
-                `UPDATE connection_instances SET verified_at = ?
-                 WHERE connection_id = ? AND kind = ? AND host = ? AND verified_at IS NULL`
-            )
-            .run(now, connectionId, kind, host)
     }
 }

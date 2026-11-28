@@ -1,36 +1,35 @@
-import { randomBytes } from 'node:crypto'
-
 import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
 import * as oauth from 'oauth4webapi'
+
+import type { UpstreamApp } from '../upstream/upstream'
+import type { UpstreamTokens } from '../upstream/upstream.types'
+import type { Account } from './accounts.types'
 
 import { Store } from '../store/store'
 import { startConnection } from '../store/store.fixtures'
-import type { UpstreamApp } from '../upstream/upstream'
-import type { UpstreamTokens } from '../upstream/upstream.types'
-
 import { AccountError, createTokenRefresher, pickAccount } from './accounts'
-import type { Account } from './accounts.types'
 
 function account(overrides: Partial<Account>): Account {
     return {
-        id: 'a',
-        connectionId: 'c',
-        provider: 'github',
-        host: 'github.com',
-        username: 'ilker',
-        source: 'pat',
         accessToken: 'token',
-        refreshToken: null,
+        connectionId: 'c',
         expiresAt: null,
+        host: 'github.com',
+        id: 'a',
+        provider: 'github',
+        refreshToken: null,
+        source: 'pat',
+        username: 'ilker',
         ...overrides,
     }
 }
 
 const github = account({ id: 'gh' })
 const work = account({
+    host: 'git.example.com',
     id: 'gl',
     provider: 'gitlab',
-    host: 'git.example.com',
 })
 
 describe('pickAccount', () => {
@@ -71,28 +70,28 @@ describe('createTokenRefresher', () => {
     let refreshResult: () => Promise<UpstreamTokens>
 
     const githubApp: UpstreamApp = {
-        kind: 'github',
-        host: 'github.com',
         clientId: 'id',
         clientSecret: 'secret',
+        host: 'github.com',
         isInstance: false,
         isVerified: true,
+        kind: 'github',
         scopes: [],
     }
 
     const upstream = () => ({
-        resolve: () => githubApp,
         refresh: async () => {
             refreshCalls += 1
             return refreshResult()
         },
+        resolve: () => githubApp,
     })
 
     const noUpstream = {
-        resolve: () => undefined,
         refresh: async (): Promise<UpstreamTokens> => {
             throw new Error('unused')
         },
+        resolve: () => undefined,
     }
 
     beforeEach(() => {
@@ -100,18 +99,18 @@ describe('createTokenRefresher', () => {
         refreshCalls = 0
         refreshResult = async () => ({
             accessToken: 'new',
-            refreshToken: 'refresh-2',
             expiresAt: 38_800_000,
+            refreshToken: 'refresh-2',
         })
         linked = store.accounts.add({
-            connectionId: startConnection(store).connectionId,
-            provider: 'github',
-            host: 'github.com',
-            username: 'ilker',
-            source: 'oauth',
             accessToken: 'old',
-            refreshToken: 'refresh',
+            connectionId: startConnection(store).connectionId,
             expiresAt: 10_000_000,
+            host: 'github.com',
+            provider: 'github',
+            refreshToken: 'refresh',
+            source: 'oauth',
+            username: 'ilker',
         })
     })
 
@@ -151,18 +150,18 @@ describe('createTokenRefresher', () => {
         const spent: string[] = []
         const fresh = createTokenRefresher(
             {
-                resolve: () => githubApp,
                 refresh: async (_app, refreshToken) => {
                     spent.push(refreshToken)
-                    return { accessToken: 'n', refreshToken: 'r', expiresAt: 0 }
+                    return { accessToken: 'n', expiresAt: 0, refreshToken: 'r' }
                 },
+                resolve: () => githubApp,
             },
             store.accounts
         )
         store.accounts.updateTokens(linked.id, {
             accessToken: 'rotated',
-            refreshToken: 'refresh-2',
             expiresAt: 10_000_000,
+            refreshToken: 'refresh-2',
         })
         await fresh(linked, 9_999_000)
         expect(spent).toEqual(['refresh-2'])
@@ -172,11 +171,11 @@ describe('createTokenRefresher', () => {
         const asked: string[] = []
         const fresh = createTokenRefresher(
             {
+                refresh: () => refreshResult(),
                 resolve: (_kind, _host, connectionId) => {
                     asked.push(connectionId)
                     return githubApp
                 },
-                refresh: () => refreshResult(),
             },
             store.accounts
         )
@@ -245,7 +244,7 @@ describe('createTokenRefresher', () => {
     test('a renewal that cannot be saved asks for a reconnect, not a retry', async () => {
         refreshResult = async () => {
             store.accounts.remove(linked.connectionId, linked.id)
-            return { accessToken: 'new', refreshToken: 'r2', expiresAt: 1 }
+            return { accessToken: 'new', expiresAt: 1, refreshToken: 'r2' }
         }
         const logged = spyOn(console, 'error').mockImplementation(() => {})
         try {
@@ -266,7 +265,7 @@ describe('createTokenRefresher', () => {
             new Promise(resolve => {
                 finish = resolve
             })
-        // Two refreshers on one database stand in for two processes.
+
         const first = createTokenRefresher(upstream(), store.accounts)
         const second = createTokenRefresher(upstream(), store.accounts)
 
@@ -277,8 +276,8 @@ describe('createTokenRefresher', () => {
 
         finish({
             accessToken: 'new',
-            refreshToken: 'r2',
             expiresAt: 38_800_000,
+            refreshToken: 'r2',
         })
         expect(await running).toBe('new')
         expect(await second(linked, 9_999_000)).toBe('new')
@@ -295,8 +294,8 @@ describe('createTokenRefresher', () => {
             await expect(fresh(linked, 9_999_000)).rejects.toThrow()
             refreshResult = async () => ({
                 accessToken: 'new',
-                refreshToken: 'r2',
                 expiresAt: 38_800_000,
+                refreshToken: 'r2',
             })
             expect(await fresh(linked, 9_999_000)).toBe('new')
             expect(refreshCalls).toBe(2)
@@ -348,7 +347,7 @@ describe('createTokenRefresher', () => {
 
     test('never refreshes a pasted token', async () => {
         const fresh = createTokenRefresher(noUpstream, store.accounts)
-        const pat = account({ source: 'pat', expiresAt: 1 })
+        const pat = account({ expiresAt: 1, source: 'pat' })
         expect(await fresh(pat, 10)).toBe('token')
     })
 })

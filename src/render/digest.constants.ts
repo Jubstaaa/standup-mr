@@ -7,16 +7,16 @@ export const MERGE_COMMIT =
     /^Merge (branch|remote-tracking branch|pull request) /
 
 export const DIGEST_STRINGS = {
-    standup: 'Standup',
-    yesterday: 'Yesterday',
+    also: 'Also:',
+    blocked: 'Blocked',
     daysAgo: 'days ago',
+    drafts: 'drafts',
     merged: 'merged',
     more: 'more',
-    ready: 'Ready to merge',
-    blocked: 'Blocked',
     pipelineFailed: 'pipeline failed',
-    also: 'Also:',
-    drafts: 'drafts',
-    stale: 'stale',
+    ready: 'Ready to merge',
     reviews: 'reviews waiting',
+    stale: 'stale',
+    standup: 'Standup',
+    yesterday: 'Yesterday',
 }

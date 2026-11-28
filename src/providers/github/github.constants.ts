@@ -8,24 +8,24 @@ const EVENT_FEED_CAP = 300
 export const EVENTS_PAGE_CAP = EVENT_FEED_CAP / PAGE_SIZE
 
 export const FAILED_CONCLUSIONS = new Set([
-    'failure',
-    'timed_out',
-    'startup_failure',
     'action_required',
+    'failure',
+    'startup_failure',
+    'timed_out',
 ])
 
 export const EVENT_ACTIONS: Record<string, string> = {
-    PushEvent: 'pushed to',
-    PullRequestReviewEvent: 'reviewed',
-    PullRequestReviewCommentEvent: 'commented on',
-    IssueCommentEvent: 'commented on',
     CreateEvent: 'created',
     DeleteEvent: 'deleted',
+    IssueCommentEvent: 'commented on',
+    PullRequestReviewCommentEvent: 'commented on',
+    PullRequestReviewEvent: 'reviewed',
+    PushEvent: 'pushed to',
 }
 
 export const EVENT_TARGET_TYPES: Record<string, string> = {
-    PullRequestEvent: 'MergeRequest',
-    PullRequestReviewEvent: 'MergeRequest',
-    PullRequestReviewCommentEvent: 'MergeRequest',
     IssueCommentEvent: 'Note',
+    PullRequestEvent: 'MergeRequest',
+    PullRequestReviewCommentEvent: 'MergeRequest',
+    PullRequestReviewEvent: 'MergeRequest',
 }
