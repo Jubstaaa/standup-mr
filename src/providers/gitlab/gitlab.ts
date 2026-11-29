@@ -1,5 +1,3 @@
-import pMap from 'p-map'
-
 import type {
     ActivityEvent,
     Blocker,
@@ -7,14 +5,17 @@ import type {
     Identity,
     MergeRequest,
     Review,
-} from '../../standup.types'
+} from '#standup.types'
+
+import { classify, markMissingPipelines } from '#buckets/buckets'
+import { isoDay, localAt, localDay } from '#dates/dates'
+import { MS_PER_DAY } from '#dates/dates.constants'
+import { extractErrors } from '#trace/trace'
+import pMap from 'p-map'
+
 import type { Provider } from '../base/base.types'
 import type { RawEvent, RawJob, RawMr, RawNote } from './gitlab.types'
 
-import { classify, markMissingPipelines } from '../../buckets/buckets'
-import { isoDay, localAt, localDay } from '../../dates/dates'
-import { MS_PER_DAY } from '../../dates/dates.constants'
-import { extractErrors } from '../../trace/trace'
 import { degradable, undiagnosed } from '../base/diagnosis'
 import {
     ApiError,

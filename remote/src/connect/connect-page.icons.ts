@@ -1,8 +1,7 @@
+import type { ProviderKind } from '@standup/remote-api'
 import type { SimpleIcon } from 'simple-icons'
 
 import { siClaude, siGithub, siGitlab } from 'simple-icons'
-
-import type { ProviderKind } from '../../../src/remote-api'
 
 function brand(icon: SimpleIcon, className = ''): string {
     return `<svg class="${className}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${icon.path}"/></svg>`

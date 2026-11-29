@@ -28,6 +28,7 @@ RUN bun install --frozen-lockfile --production
 COPY src src
 COPY skills skills
 COPY assets assets
+COPY remote/tsconfig.json remote/tsconfig.json
 COPY remote/src remote/src
 
 ENV NODE_ENV=production

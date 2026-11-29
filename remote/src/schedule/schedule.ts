@@ -1,14 +1,15 @@
+import type { FetchLike } from '@standup/remote-api'
+
+import { postWebhook } from '@standup/remote-api'
+import { toChatDigest } from '@standup/remote-api'
+import { collect } from '@standup/remote-api'
 import { Cron } from 'croner'
 import { z } from 'zod'
 
-import type { FetchLike } from '../../../src/remote-api'
 import type { Account } from '../accounts/accounts.types'
 import type { Schedule, ScheduleSettings } from '../store/store.types'
 import type { ScheduleForm, SchedulerDeps } from './schedule.types'
 
-import { postWebhook } from '../../../src/remote-api'
-import { toChatDigest } from '../../../src/remote-api'
-import { collect } from '../../../src/remote-api'
 import {
     AccountError,
     describeAccount,

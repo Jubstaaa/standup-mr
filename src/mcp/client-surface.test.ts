@@ -2,12 +2,12 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { createTokenRefresher } from '@remote/accounts/accounts'
+import { Store } from '@remote/store/store'
+import { createRemoteServer } from '@remote/tools/tools'
 import { expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 
-import { createTokenRefresher } from '../../remote/src/accounts/accounts'
-import { Store } from '../../remote/src/store/store'
-import { createRemoteServer } from '../../remote/src/tools/tools'
 import { createServer } from './server'
 
 async function clientSurface(server: McpServer) {

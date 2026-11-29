@@ -1,4 +1,4 @@
-import type { ProviderKind } from '../../../src/remote-api'
+import type { ProviderKind } from '@standup/remote-api'
 
 export interface Account {
     accessToken: string

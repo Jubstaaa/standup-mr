@@ -1,3 +1,4 @@
+import { bodyText } from '@standup/notify/body-text.fixtures'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { relative, resolve } from 'node:path'
@@ -5,7 +6,6 @@ import { fileURLToPath } from 'node:url'
 
 import type { ToolContext } from './tools'
 
-import { bodyText } from '../../../src/notify/body-text.fixtures'
 import { createTokenRefresher } from '../accounts/accounts'
 import { Store } from '../store/store'
 import { startConnection } from '../store/store.fixtures'

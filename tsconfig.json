@@ -6,6 +6,10 @@
         "moduleResolution": "Bundler",
         "noEmit": true,
         "outDir": "dist",
+        "paths": {
+            "@remote/*": ["./remote/src/*"],
+            "@standup/*": ["./src/*"]
+        },
         "target": "ES2022",
         "types": ["node", "bun"]
     },

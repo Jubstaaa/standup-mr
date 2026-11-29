@@ -1,4 +1,4 @@
-import type { FetchLike } from '../../standup.types'
+import type { FetchLike } from '#standup.types'
 
 export class ApiError extends Error {
     readonly status?: number | undefined
