@@ -1,6 +1,6 @@
 import type { Request } from 'express'
 
-import type { ProviderKind } from '../../../src/standup.types'
+import type { ProviderKind } from '../../../src/remote-api'
 
 import { normalizeHost } from '../ssrf/ssrf'
 import { GITHUB_HOST, GITLAB_HOST } from '../upstream/upstream.constants'

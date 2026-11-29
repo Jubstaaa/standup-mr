@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express'
 
-import type { ProviderKind } from '../../../src/standup.types'
+import type { ProviderKind } from '../../../src/remote-api'
 import type { PendingAuthorization } from '../store/store.types'
 import type { ConnectErrorCode, ConnectNoticeCode } from './connect.constants'
 

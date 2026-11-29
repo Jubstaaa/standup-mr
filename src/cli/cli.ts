@@ -2,7 +2,6 @@ import { realpathSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { ConfigError } from '../config/config'
 import { postWebhook } from '../notify/notify'
 import { WEBHOOK_KINDS } from '../notify/notify.constants'
 import { connect } from '../providers/select'
@@ -10,6 +9,15 @@ import { toMarkdown } from '../render/render'
 import { buildReport } from '../report/report'
 import { readStandupSkillBody } from '../skill/skill'
 import { USAGE } from './cli.constants'
+
+type Command = (args: string[]) => number | Promise<number>
+
+const COMMANDS: Record<string, Command> = {
+    fetch: runFetch,
+    instructions: runInstructions,
+    mcp: runMcp,
+    post: runPost,
+}
 
 export async function main(argv: string[]): Promise<number> {
     const [command, ...rest] = argv
@@ -20,90 +28,16 @@ export async function main(argv: string[]): Promise<number> {
     }
 
     try {
-        if (command === 'fetch') {
-            const { values } = parseArgs({
-                args: rest,
-                options: {
-                    host: { type: 'string' },
-                    lang: { default: 'en', type: 'string' },
-                    markdown: { default: false, type: 'boolean' },
-                    provider: { type: 'string' },
-                    token: { type: 'string' },
-                },
-            })
-
-            const report = await buildReport(
-                connect(values),
-                new Date(),
-                values.lang
-            )
-            for (const warning of report.warnings) {
-                process.stderr.write(`Warning: ${warning}\n`)
-            }
-            const output = values.markdown
-                ? toMarkdown(report, values.lang)
-                : JSON.stringify(report, null, 1)
-            process.stdout.write(`${output}\n`)
-            return 0
+        const run = Object.hasOwn(COMMANDS, command)
+            ? COMMANDS[command]
+            : undefined
+        if (!run) {
+            process.stderr.write(`Unknown command: ${command}\n\n${USAGE}\n`)
+            return 1
         }
-
-        if (command === 'post') {
-            const { values } = parseArgs({
-                args: rest,
-                options: {
-                    ...Object.fromEntries(
-                        WEBHOOK_KINDS.map(kind => [
-                            kind,
-                            { type: 'string' as const },
-                        ])
-                    ),
-                    text: { default: '-', type: 'string' },
-                },
-            })
-
-            const urls = values as Record<string, string | undefined>
-            const kind = WEBHOOK_KINDS.find(candidate => urls[candidate])
-            if (!kind) {
-                const flags = WEBHOOK_KINDS.map(
-                    candidate => `--${candidate} URL`
-                ).join(' | ')
-                process.stderr.write(`Pass one of: ${flags}.\n`)
-                return 1
-            }
-            const url = urls[kind]
-            if (!url) {
-                process.stderr.write(`Pass --${kind} URL.\n`)
-                return 1
-            }
-
-            const text = values.text === '-' ? await readStdin() : values.text
-            if (!text.trim()) {
-                process.stderr.write('Nothing to post: empty text.\n')
-                return 1
-            }
-
-            await postWebhook(url, text, kind)
-            return 0
-        }
-
-        if (command === 'mcp') {
-            const { main: startMcpServer } = await import('../mcp/server')
-            await startMcpServer()
-            return 0
-        }
-
-        if (command === 'instructions') {
-            process.stdout.write(readStandupSkillBody())
-            return 0
-        }
-
-        process.stderr.write(`Unknown command: ${command}\n\n${USAGE}\n`)
-        return 1
+        return await run(rest)
     } catch (error) {
-        const message =
-            error instanceof ConfigError || error instanceof Error
-                ? error.message
-                : String(error)
+        const message = error instanceof Error ? error.message : String(error)
         process.stderr.write(`${message}\n`)
         return 1
     }
@@ -115,6 +49,76 @@ async function readStdin(): Promise<string> {
         chunks.push(chunk)
     }
     return Buffer.concat(chunks).toString('utf8')
+}
+
+async function runFetch(args: string[]): Promise<number> {
+    const { values } = parseArgs({
+        args,
+        options: {
+            host: { type: 'string' },
+            lang: { default: 'en', type: 'string' },
+            markdown: { default: false, type: 'boolean' },
+            provider: { type: 'string' },
+            token: { type: 'string' },
+        },
+    })
+
+    const report = await buildReport(connect(values), new Date(), values.lang)
+    for (const warning of report.warnings) {
+        process.stderr.write(`Warning: ${warning}\n`)
+    }
+    const output = values.markdown
+        ? toMarkdown(report, values.lang)
+        : JSON.stringify(report, null, 1)
+    process.stdout.write(`${output}\n`)
+    return 0
+}
+
+function runInstructions(): number {
+    process.stdout.write(readStandupSkillBody())
+    return 0
+}
+
+async function runMcp(): Promise<number> {
+    const { main: startMcpServer } = await import('../mcp/server')
+    await startMcpServer()
+    return 0
+}
+
+async function runPost(args: string[]): Promise<number> {
+    const { values } = parseArgs({
+        args,
+        options: {
+            ...Object.fromEntries(
+                WEBHOOK_KINDS.map(kind => [kind, { type: 'string' as const }])
+            ),
+            text: { default: '-', type: 'string' },
+        },
+    })
+
+    const urls = values as Record<string, string | undefined>
+    const kind = WEBHOOK_KINDS.find(candidate => urls[candidate])
+    if (!kind) {
+        const flags = WEBHOOK_KINDS.map(candidate => `--${candidate} URL`).join(
+            ' | '
+        )
+        process.stderr.write(`Pass one of: ${flags}.\n`)
+        return 1
+    }
+    const url = urls[kind]
+    if (!url) {
+        process.stderr.write(`Pass --${kind} URL.\n`)
+        return 1
+    }
+
+    const text = values.text === '-' ? await readStdin() : values.text
+    if (!text.trim()) {
+        process.stderr.write('Nothing to post: empty text.\n')
+        return 1
+    }
+
+    await postWebhook(url, text, kind)
+    return 0
 }
 
 const entry = process.argv[1]

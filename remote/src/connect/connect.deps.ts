@@ -1,6 +1,6 @@
 import type { Request, RequestHandler, Response } from 'express'
 
-import type { FetchLike, ProviderKind } from '../../../src/standup.types'
+import type { FetchLike, ProviderKind } from '../../../src/remote-api'
 import type { TokenRefresher } from '../accounts/accounts'
 import type { HostCheck } from '../ssrf/ssrf'
 import type { Store } from '../store/store'

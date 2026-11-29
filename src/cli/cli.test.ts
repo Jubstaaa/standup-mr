@@ -80,6 +80,19 @@ describe('main', () => {
         stderr.mockRestore()
     })
 
+    it('treats an Object.prototype name as an unknown command', async () => {
+        const { stderr, stdout } = spyOutputs()
+
+        const code = await main(['constructor'])
+
+        expect(code).toBe(1)
+        expect(String(stderr.mock.calls[0]![0])).toContain(
+            'Unknown command: constructor'
+        )
+        stdout.mockRestore()
+        stderr.mockRestore()
+    })
+
     it('returns 1 for post without --slack or --discord', async () => {
         const { stderr, stdout } = spyOutputs()
         const fetchSpy = spyOn(globalThis, 'fetch').mockRejectedValue(
