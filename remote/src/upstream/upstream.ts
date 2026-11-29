@@ -34,6 +34,13 @@ export interface UpstreamDeps {
     instances: InstanceRepository
 }
 
+interface CodeExchange {
+    callback: URL
+    codeVerifier: string
+    now: number
+    state: string
+}
+
 export function appPath(kind: ProviderKind, host: string): string {
     const isBuiltIn =
         (kind === 'github' && host === GITHUB_HOST) ||
@@ -68,102 +75,26 @@ export function callbackUrl(
 
 export function createUpstream(deps: UpstreamDeps) {
     const builtIn = builtInApps(deps.config)
-    const options = { [oauth.customFetch]: deps.fetchImpl }
-
-    function server(app: UpstreamApp): oauth.AuthorizationServer {
-        return authorizationServer(app.kind, app.host)
-    }
-
-    function client(app: UpstreamApp) {
-        return {
-            auth: oauth.ClientSecretPost(app.clientSecret),
-            client: { client_id: app.clientId },
-        }
-    }
 
     return {
-        async authorizationUrl(
+        authorizationUrl: (
             app: UpstreamApp,
             state: string,
             codeVerifier: string
-        ): Promise<string> {
-            const endpoint = server(app).authorization_endpoint
-            if (!endpoint) {
-                throw new Error('The upstream has no authorization endpoint.')
-            }
-            const url = new URL(endpoint)
-            url.search = new URLSearchParams({
-                client_id: app.clientId,
-                code_challenge:
-                    await oauth.calculatePKCECodeChallenge(codeVerifier),
-                code_challenge_method: 'S256',
-                redirect_uri: callbackUrl(deps.baseUrl, app.kind, app.host),
-                response_type: 'code',
-                state,
-                ...(app.scopes.length ? { scope: app.scopes.join(' ') } : {}),
-            }).toString()
-            return url.href
-        },
+        ) => authorizationUrl(deps, app, state, codeVerifier),
 
         builtIn,
 
-        async exchangeCode(
+        exchangeCode: (
             app: UpstreamApp,
             callback: URL,
             state: string,
             codeVerifier: string,
             now: number
-        ): Promise<UpstreamTokens> {
-            const as = server(app)
-            const { auth, client: oauthClient } = client(app)
-            const params = oauth.validateAuthResponse(
-                as,
-                oauthClient,
-                callback,
-                state
-            )
-            const response = await oauth.authorizationCodeGrantRequest(
-                as,
-                oauthClient,
-                auth,
-                params,
-                callbackUrl(deps.baseUrl, app.kind, app.host),
-                codeVerifier,
-                options
-            )
-            return toUpstreamTokens(
-                await oauth.processAuthorizationCodeResponse(
-                    as,
-                    oauthClient,
-                    response
-                ),
-                now
-            )
-        },
+        ) => exchangeCode(deps, app, { callback, codeVerifier, now, state }),
 
-        async refresh(
-            app: UpstreamApp,
-            refreshToken: string,
-            now: number
-        ): Promise<UpstreamTokens> {
-            const as = server(app)
-            const { auth, client: oauthClient } = client(app)
-            const response = await oauth.refreshTokenGrantRequest(
-                as,
-                oauthClient,
-                auth,
-                refreshToken,
-                options
-            )
-            return toUpstreamTokens(
-                await oauth.processRefreshTokenResponse(
-                    as,
-                    oauthClient,
-                    response
-                ),
-                now
-            )
-        },
+        refresh: (app: UpstreamApp, refreshToken: string, now: number) =>
+            refresh(deps, app, refreshToken, now),
 
         resolve(
             kind: ProviderKind,
@@ -178,6 +109,32 @@ export function createUpstream(deps: UpstreamDeps) {
             return instance ? fromInstance(instance) : undefined
         },
     }
+}
+
+async function authorizationUrl(
+    deps: UpstreamDeps,
+    app: UpstreamApp,
+    state: string,
+    codeVerifier: string
+): Promise<string> {
+    const endpoint = authorizationServer(
+        app.kind,
+        app.host
+    ).authorization_endpoint
+    if (!endpoint) {
+        throw new Error('The upstream has no authorization endpoint.')
+    }
+    const url = new URL(endpoint)
+    url.search = new URLSearchParams({
+        client_id: app.clientId,
+        code_challenge: await oauth.calculatePKCECodeChallenge(codeVerifier),
+        code_challenge_method: 'S256',
+        redirect_uri: callbackUrl(deps.baseUrl, app.kind, app.host),
+        response_type: 'code',
+        state,
+        ...(app.scopes.length ? { scope: app.scopes.join(' ') } : {}),
+    }).toString()
+    return url.href
 }
 
 function builtInApps(config: RemoteConfig): UpstreamApp[] {
@@ -205,6 +162,40 @@ function builtInApps(config: RemoteConfig): UpstreamApp[] {
     return apps
 }
 
+function clientOf(app: UpstreamApp) {
+    return {
+        auth: oauth.ClientSecretPost(app.clientSecret),
+        client: { client_id: app.clientId },
+    }
+}
+
+function customFetch(deps: UpstreamDeps) {
+    return { [oauth.customFetch]: deps.fetchImpl }
+}
+
+async function exchangeCode(
+    deps: UpstreamDeps,
+    app: UpstreamApp,
+    { callback, codeVerifier, now, state }: CodeExchange
+): Promise<UpstreamTokens> {
+    const as = authorizationServer(app.kind, app.host)
+    const { auth, client } = clientOf(app)
+    const params = oauth.validateAuthResponse(as, client, callback, state)
+    const response = await oauth.authorizationCodeGrantRequest(
+        as,
+        client,
+        auth,
+        params,
+        callbackUrl(deps.baseUrl, app.kind, app.host),
+        codeVerifier,
+        customFetch(deps)
+    )
+    return toUpstreamTokens(
+        await oauth.processAuthorizationCodeResponse(as, client, response),
+        now
+    )
+}
+
 function fromInstance(instance: Instance): UpstreamApp {
     return {
         clientId: instance.clientId,
@@ -217,6 +208,27 @@ function fromInstance(instance: Instance): UpstreamApp {
         scopes:
             instance.kind === 'github' ? GITHUB_INSTANCE_SCOPES : GITLAB_SCOPES,
     }
+}
+
+async function refresh(
+    deps: UpstreamDeps,
+    app: UpstreamApp,
+    refreshToken: string,
+    now: number
+): Promise<UpstreamTokens> {
+    const as = authorizationServer(app.kind, app.host)
+    const { auth, client } = clientOf(app)
+    const response = await oauth.refreshTokenGrantRequest(
+        as,
+        client,
+        auth,
+        refreshToken,
+        customFetch(deps)
+    )
+    return toUpstreamTokens(
+        await oauth.processRefreshTokenResponse(as, client, response),
+        now
+    )
 }
 
 function toUpstreamTokens(

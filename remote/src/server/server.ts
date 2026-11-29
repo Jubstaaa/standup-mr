@@ -56,27 +56,27 @@ export interface Services {
     upstream: Upstream
 }
 
+interface McpMount {
+    mcpUrl: URL
+    provider: StandupOAuthProvider
+    services: Services
+    store: Store
+}
+
 export function createApp(
     config: RemoteConfig,
     store: Store,
     services: Services = createServices(config, store)
 ): Express {
     const app = express()
-    const { fetchImpl, freshAccessToken, now, upstream } = services
     const mcpUrl = new URL('/mcp', config.baseUrl)
     const provider = new StandupOAuthProvider(store, {
         mcpUrl,
-        now,
+        now: services.now,
         siteUrl: config.baseUrl,
     })
-    const authLimit = { keyGenerator: clientKey }
 
-    for (const [route, file] of Object.entries(ICON_ROUTES)) {
-        app.get(route, (_req, res) => {
-            res.sendFile(file, { maxAge: ICON_CACHE, root: ASSETS_DIR })
-        })
-    }
-
+    mountIcons(app)
     app.use(
         helmet({
             contentSecurityPolicy: {
@@ -85,59 +85,67 @@ export function createApp(
             crossOriginOpenerPolicy: false,
         })
     )
-
-    app.get('/health', (_req, res) => {
-        try {
-            store.ping()
-            res.json({ ok: true })
-        } catch (cause) {
-            console.error(`health check failed: ${errorMessage(cause)}`)
-            res.status(503).json({ ok: false })
-        }
-    })
-
-    app.get('/', (_req, res) => {
-        res.send(renderLandingPage(mcpUrl.href))
-    })
-
-    app.get('/privacy', (_req, res) => {
-        res.send(renderPrivacyPage())
-    })
-
-    app.get('/support', (_req, res) => {
-        res.send(renderSupportPage())
-    })
-
-    app.use(
-        mcpAuthRouter({
-            authorizationOptions: { rateLimit: authLimit },
-            clientRegistrationOptions: { rateLimit: authLimit },
-            issuerUrl: config.baseUrl,
-            provider,
-            resourceName: 'standup-mr',
-            resourceServerUrl: mcpUrl,
-            revocationOptions: { rateLimit: authLimit },
-            serviceDocumentationUrl: new URL(
-                'https://github.com/Jubstaaa/standup-mr'
-            ),
-            tokenOptions: { rateLimit: authLimit },
-        })
-    )
-
+    mountPublicPages(app, store, mcpUrl)
+    mountOAuth(app, config, provider, mcpUrl)
     app.use(
         '/connect',
         createConnectRouter({
             baseUrl: config.baseUrl,
-            fetchImpl,
-            freshAccessToken,
+            fetchImpl: services.fetchImpl,
+            freshAccessToken: services.freshAccessToken,
             githubAppSlug: config.githubAppSlug,
             hostCheck: services.hostCheck,
-            now,
+            now: services.now,
             store,
-            upstream,
+            upstream: services.upstream,
         })
     )
+    mountMcp(app, { mcpUrl, provider, services, store })
 
+    return app
+}
+
+export function createServices(
+    config: RemoteConfig,
+    store: Store,
+    options: AppOptions = {}
+): Services {
+    const blocked = blockedSet(config.blockedAddresses)
+    const lookup = createGuardedLookup(blocked, options.lookup)
+    const fetchImpl = options.fetchImpl ?? createGuardedFetch(lookup, blocked)
+
+    const upstream = createUpstream({
+        baseUrl: config.baseUrl,
+        config,
+        fetchImpl:
+            options.fetchImpl ??
+            createGuardedFetch(lookup, blocked, {
+                maxResponseBytes: MAX_RESPONSE_BYTES,
+            }),
+        instances: store.instances,
+    })
+    return {
+        fetchImpl,
+        freshAccessToken: createTokenRefresher(upstream, store.accounts),
+        hostCheck: createHostCheck(lookup),
+        now: options.now ?? Date.now,
+        upstream,
+    }
+}
+
+function mountIcons(app: Express): void {
+    for (const [route, file] of Object.entries(ICON_ROUTES)) {
+        app.get(route, (_req, res) => {
+            res.sendFile(file, { maxAge: ICON_CACHE, root: ASSETS_DIR })
+        })
+    }
+}
+
+function mountMcp(
+    app: Express,
+    { mcpUrl, provider, services, store }: McpMount
+): void {
+    const { fetchImpl, freshAccessToken, now } = services
     const toolLimit = rateLimit({
         keyGenerator: req => {
             const connectionId = req.auth?.extra?.connectionId
@@ -193,34 +201,52 @@ export function createApp(
                 jsonrpc: '2.0',
             })
     })
-
-    return app
 }
 
-export function createServices(
+function mountOAuth(
+    app: Express,
     config: RemoteConfig,
-    store: Store,
-    options: AppOptions = {}
-): Services {
-    const blocked = blockedSet(config.blockedAddresses)
-    const lookup = createGuardedLookup(blocked, options.lookup)
-    const fetchImpl = options.fetchImpl ?? createGuardedFetch(lookup, blocked)
+    provider: StandupOAuthProvider,
+    mcpUrl: URL
+): void {
+    const authLimit = { keyGenerator: clientKey }
+    app.use(
+        mcpAuthRouter({
+            authorizationOptions: { rateLimit: authLimit },
+            clientRegistrationOptions: { rateLimit: authLimit },
+            issuerUrl: config.baseUrl,
+            provider,
+            resourceName: 'standup-mr',
+            resourceServerUrl: mcpUrl,
+            revocationOptions: { rateLimit: authLimit },
+            serviceDocumentationUrl: new URL(
+                'https://github.com/Jubstaaa/standup-mr'
+            ),
+            tokenOptions: { rateLimit: authLimit },
+        })
+    )
+}
 
-    const upstream = createUpstream({
-        baseUrl: config.baseUrl,
-        config,
-        fetchImpl:
-            options.fetchImpl ??
-            createGuardedFetch(lookup, blocked, {
-                maxResponseBytes: MAX_RESPONSE_BYTES,
-            }),
-        instances: store.instances,
+function mountPublicPages(app: Express, store: Store, mcpUrl: URL): void {
+    app.get('/health', (_req, res) => {
+        try {
+            store.ping()
+            res.json({ ok: true })
+        } catch (cause) {
+            console.error(`health check failed: ${errorMessage(cause)}`)
+            res.status(503).json({ ok: false })
+        }
     })
-    return {
-        fetchImpl,
-        freshAccessToken: createTokenRefresher(upstream, store.accounts),
-        hostCheck: createHostCheck(lookup),
-        now: options.now ?? Date.now,
-        upstream,
-    }
+
+    app.get('/', (_req, res) => {
+        res.send(renderLandingPage(mcpUrl.href))
+    })
+
+    app.get('/privacy', (_req, res) => {
+        res.send(renderPrivacyPage())
+    })
+
+    app.get('/support', (_req, res) => {
+        res.send(renderSupportPage())
+    })
 }
