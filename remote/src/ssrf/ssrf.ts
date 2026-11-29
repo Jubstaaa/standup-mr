@@ -1,3 +1,4 @@
+import type { FetchLike } from '@standup/remote-api'
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
 import type { LookupAddress, LookupOptions } from 'node:dns'
 import type { Readable } from 'node:stream'
@@ -7,7 +8,6 @@ import ipaddr from 'ipaddr.js'
 import { lookup as dnsLookup } from 'node:dns'
 import pLimit from 'p-limit'
 
-import type { FetchLike } from '../../../src/remote-api'
 import type { BodyLimits } from './streamed-body'
 
 import {

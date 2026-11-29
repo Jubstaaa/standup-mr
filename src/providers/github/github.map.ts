@@ -1,7 +1,9 @@
-import type { ActivityEvent } from '../../standup.types'
+import type { ActivityEvent } from '#standup.types'
+
+import { localAt } from '#dates/dates'
+
 import type { RawCommit, RawEvent } from './github.types'
 
-import { localAt } from '../../dates/dates'
 import { EVENT_ACTIONS, EVENT_TARGET_TYPES } from './github.constants'
 
 export function mapEvent(raw: RawEvent): ActivityEvent {

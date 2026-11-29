@@ -1,10 +1,10 @@
 import type { Database } from 'bun:sqlite'
 
+import { WEBHOOK_KINDS } from '@standup/remote-api'
 import { z } from 'zod'
 
 import type { Webhook } from './store.types'
 
-import { WEBHOOK_KINDS } from '../../../src/remote-api'
 import { open, seal } from '../crypto/crypto'
 import { parseStored } from './stored-json'
 

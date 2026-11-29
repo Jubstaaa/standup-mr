@@ -1,6 +1,6 @@
+import type { ProviderKind } from '@standup/remote-api'
 import type { Database } from 'bun:sqlite'
 
-import type { ProviderKind } from '../../../src/remote-api'
 import type { Instance } from './store.types'
 
 import { open, seal } from '../crypto/crypto'

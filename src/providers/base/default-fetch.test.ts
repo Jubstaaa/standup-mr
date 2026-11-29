@@ -1,6 +1,6 @@
+import { postWebhook } from '#notify/notify'
 import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 
-import { postWebhook } from '../../notify/notify'
 import { GitHubProvider } from '../github/github'
 import { GitLabProvider } from '../gitlab/gitlab'
 

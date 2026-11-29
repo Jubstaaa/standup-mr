@@ -1,6 +1,7 @@
+import { inferWebhookKind } from '@standup/remote-api'
+
 import type { ConnectDeps, PendingHandler } from './connect.deps'
 
-import { inferWebhookKind } from '../../../src/remote-api'
 import {
     nextRunAt,
     parseSchedule,

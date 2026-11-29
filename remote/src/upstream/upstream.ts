@@ -1,6 +1,7 @@
+import type { FetchLike, ProviderKind } from '@standup/remote-api'
+
 import * as oauth from 'oauth4webapi'
 
-import type { FetchLike, ProviderKind } from '../../../src/remote-api'
 import type { RemoteConfig } from '../config/config.types'
 import type { InstanceRepository } from '../store/instance-repository'
 import type { Instance } from '../store/store.types'

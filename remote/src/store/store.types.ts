@@ -1,5 +1,5 @@
-import type { WebhookKind } from '../../../src/remote-api'
-import type { ProviderKind } from '../../../src/remote-api'
+import type { WebhookKind } from '@standup/remote-api'
+import type { ProviderKind } from '@standup/remote-api'
 
 export interface AuthCode {
     clientId: string

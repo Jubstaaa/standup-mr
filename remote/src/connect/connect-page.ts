@@ -1,4 +1,5 @@
-import type { ProviderKind } from '../../../src/remote-api'
+import type { ProviderKind } from '@standup/remote-api'
+
 import type { Account } from '../accounts/accounts.types'
 import type { Schedule, Webhook } from '../store/store.types'
 import type { ClientIdentity } from './client-identity'

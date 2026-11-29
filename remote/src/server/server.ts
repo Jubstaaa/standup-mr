@@ -1,3 +1,4 @@
+import type { FetchLike } from '@standup/remote-api'
 import type { Express } from 'express'
 
 import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js'
@@ -11,7 +12,6 @@ import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import { fileURLToPath } from 'node:url'
 
-import type { FetchLike } from '../../../src/remote-api'
 import type { TokenRefresher } from '../accounts/accounts'
 import type { RemoteConfig } from '../config/config.types'
 import type { HostCheck, Lookup } from '../ssrf/ssrf'
