@@ -1,4 +1,8 @@
-import type { ActivityEvent, StandupReport } from '../standup.types'
+import type {
+    ActivityEvent,
+    MergeRequest,
+    StandupReport,
+} from '../standup.types'
 import type { Strings } from './render.types'
 
 import {
@@ -15,69 +19,34 @@ export function toMarkdown(report: StandupReport, lang = 'en'): string {
         ...PROVIDER_STRINGS[report.provider][lang],
     }
     const ref = REF_PREFIX[report.provider]
-    const out: string[] = []
 
-    out.push(
-        `# ${report.today.label} — ${report.user}`,
-        '',
-        `_${t.digest}_`,
-        ''
-    )
-
-    if (report.previousDays.length === 0) {
-        out.push(`## ${t.previous}`, '', `_${t.nothing}_`, '')
-    }
-    for (const day of report.previousDays) {
-        out.push(`## ${t.previous}: ${day.label}`, '')
-        out.push(...day.events.map(eventLine))
-        out.push('')
-    }
-
-    if (report.todayEvents.length > 0) {
-        out.push(`## ${t.today}`, '', ...report.todayEvents.map(eventLine), '')
-    }
-
-    for (const bucket of BUCKET_ORDER) {
-        const rows = report.myMrs.filter(mr => mr.bucket === bucket)
-        if (rows.length === 0) continue
-
-        out.push(`## ${t[bucket]} (${rows.length})`, '')
-        for (const mr of rows) {
-            const notes: string[] = []
-            if (mr.pipelineMissing) notes.push(t.noPipeline)
-            if (mr.unresolved) notes.push(`${mr.unresolved} ${t.unresolved}`)
-            const suffix = notes.length > 0 ? ` — **${notes.join(', ')}**` : ''
-            out.push(`- \`${mr.project}\` ${ref}${mr.iid} ${mr.title}${suffix}`)
-        }
-        out.push('')
-    }
-
-    const pending = report.reviews.filter(r => !r.approvedByMe)
-    if (pending.length > 0) {
-        out.push(
-            `## ${t.reviews} (${report.reviewPendingCount} ${t.pending})`,
-            ''
-        )
-        for (const review of pending) {
-            out.push(
-                `- \`${review.project}\` ${ref}${review.iid} ${review.title} — ${review.author}`
-            )
-        }
-        out.push('')
-    }
-
-    if (report.blockers.length > 0) {
-        out.push(`## ${t.blockers}`, '')
-        for (const blocker of report.blockers) {
-            out.push(
-                `- \`${blocker.project}\` ${ref}${blocker.mr} — job \`${blocker.job}\``
-            )
-            out.push(...blocker.errors.map(line => `  - \`${line}\``))
-        }
-        out.push('')
-    }
+    const out = [
+        ...headerLines(report, t),
+        ...previousDayLines(report, t),
+        ...todayLines(report, t),
+        ...myMrLines(report, t, ref),
+        ...reviewLines(report, t, ref),
+        ...blockerLines(report, t, ref),
+    ]
 
     return `${out.join('\n').trimEnd()}\n`
+}
+
+function blockerLines(
+    report: StandupReport,
+    t: Strings,
+    ref: string
+): string[] {
+    if (report.blockers.length === 0) return []
+    return [
+        `## ${t.blockers}`,
+        '',
+        ...report.blockers.flatMap(blocker => [
+            `- \`${blocker.project}\` ${ref}${blocker.mr} — job \`${blocker.job}\``,
+            ...blocker.errors.map(line => `  - \`${line}\``),
+        ]),
+        '',
+    ]
 }
 
 function eventLine(event: ActivityEvent): string {
@@ -85,4 +54,60 @@ function eventLine(event: ActivityEvent): string {
         ? `${event.commitTitle || event.branch} (${event.commits} commit)`
         : event.title || event.action
     return `- \`${event.project}\` ${event.action} — ${detail}`
+}
+
+function headerLines(report: StandupReport, t: Strings): string[] {
+    return [`# ${report.today.label} — ${report.user}`, '', `_${t.digest}_`, '']
+}
+
+function mrLine(mr: MergeRequest, t: Strings, ref: string): string {
+    const notes: string[] = []
+    if (mr.pipelineMissing) notes.push(t.noPipeline)
+    if (mr.unresolved) notes.push(`${mr.unresolved} ${t.unresolved}`)
+    const suffix = notes.length > 0 ? ` — **${notes.join(', ')}**` : ''
+    return `- \`${mr.project}\` ${ref}${mr.iid} ${mr.title}${suffix}`
+}
+
+function myMrLines(report: StandupReport, t: Strings, ref: string): string[] {
+    return BUCKET_ORDER.flatMap(bucket => {
+        const rows = report.myMrs.filter(mr => mr.bucket === bucket)
+        if (rows.length === 0) return []
+        return [
+            `## ${t[bucket]} (${rows.length})`,
+            '',
+            ...rows.map(mr => mrLine(mr, t, ref)),
+            '',
+        ]
+    })
+}
+
+function previousDayLines(report: StandupReport, t: Strings): string[] {
+    if (report.previousDays.length === 0) {
+        return [`## ${t.previous}`, '', `_${t.nothing}_`, '']
+    }
+    return report.previousDays.flatMap(day => [
+        `## ${t.previous}: ${day.label}`,
+        '',
+        ...day.events.map(eventLine),
+        '',
+    ])
+}
+
+function reviewLines(report: StandupReport, t: Strings, ref: string): string[] {
+    const pending = report.reviews.filter(r => !r.approvedByMe)
+    if (pending.length === 0) return []
+    return [
+        `## ${t.reviews} (${report.reviewPendingCount} ${t.pending})`,
+        '',
+        ...pending.map(
+            review =>
+                `- \`${review.project}\` ${ref}${review.iid} ${review.title} — ${review.author}`
+        ),
+        '',
+    ]
+}
+
+function todayLines(report: StandupReport, t: Strings): string[] {
+    if (report.todayEvents.length === 0) return []
+    return [`## ${t.today}`, '', ...report.todayEvents.map(eventLine), '']
 }
