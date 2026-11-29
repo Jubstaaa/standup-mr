@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 
 import type { FetchLike } from '../standup.types'
 
-import { bodyText } from '../testing/body-text'
+import { bodyText } from './body-text.fixtures'
 import { inferWebhookKind, postWebhook } from './notify'
 import { WEBHOOK_KINDS } from './notify.constants'
 

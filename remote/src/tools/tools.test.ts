@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 import type { ToolContext } from './tools'
 
-import { bodyText } from '../../../src/testing/body-text'
+import { bodyText } from '../../../src/notify/body-text.fixtures'
 import { createTokenRefresher } from '../accounts/accounts'
 import { Store } from '../store/store'
 import { startConnection } from '../store/store.fixtures'

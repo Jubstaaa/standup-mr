@@ -1,14 +1,14 @@
 import * as oauth from 'oauth4webapi'
 
-import type { Provider } from '../../../src/providers/base/base.types'
-import type { FetchLike, ProviderKind } from '../../../src/standup.types'
+import type { Provider } from '../../../src/remote-api'
+import type { FetchLike, ProviderKind } from '../../../src/remote-api'
 import type { AccountRepository } from '../store/account-repository'
 import type { Upstream } from '../upstream/upstream'
 import type { UpstreamTokens } from '../upstream/upstream.types'
 import type { Account } from './accounts.types'
 
-import { GitHubProvider } from '../../../src/providers/github/github'
-import { GitLabProvider } from '../../../src/providers/gitlab/gitlab'
+import { GitHubProvider } from '../../../src/remote-api'
+import { GitLabProvider } from '../../../src/remote-api'
 import { errorDetail } from '../errors/errors'
 import { REFRESH_CLAIM_MS, REFRESH_MARGIN_MS } from './accounts.constants'
 

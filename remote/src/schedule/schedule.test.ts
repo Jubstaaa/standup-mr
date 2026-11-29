@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 
-import type { FetchLike } from '../../../src/standup.types'
+import type { FetchLike } from '../../../src/remote-api'
 import type { SchedulerDeps } from './schedule.types'
 
-import { bodyText } from '../../../src/testing/body-text'
+import { bodyText } from '../../../src/notify/body-text.fixtures'
 import { AccountError, createTokenRefresher } from '../accounts/accounts'
 import { Store } from '../store/store'
 import { startConnection } from '../store/store.fixtures'

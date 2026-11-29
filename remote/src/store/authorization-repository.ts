@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 
-import type { ProviderKind } from '../../../src/standup.types'
+import type { ProviderKind } from '../../../src/remote-api'
 import type {
     AuthCode,
     NewPending,

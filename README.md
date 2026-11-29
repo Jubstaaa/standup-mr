@@ -141,7 +141,7 @@ below on your own machine — the token never leaves it.
 
 **CLI** — the core. Emits JSON; one runtime dependency (`p-map`).
 
-**MCP server** (`mcp/`) — three tools for Claude Desktop, Claude Code, Cursor,
+**MCP server** (`src/mcp/`) — three tools for Claude Desktop, Claude Code, Cursor,
 or any MCP client that runs a local process. See [`mcp/README.md`](mcp/README.md).
 
 **Remote MCP server** (`remote/`) — the same tools over HTTPS with sign-in, for

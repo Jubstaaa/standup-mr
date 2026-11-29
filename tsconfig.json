@@ -15,7 +15,6 @@
         "prettier.config.ts",
         "tsup.config.ts",
         "src",
-        "mcp",
         "remote/src",
         "scripts"
     ]
