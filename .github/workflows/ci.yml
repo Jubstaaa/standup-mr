@@ -29,18 +29,19 @@ jobs:
                 test:tz
 
     check:
-        needs: gate
+        needs: [gate, image]
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || inputs.run-check) }}
         runs-on: ubuntu-latest
         timeout-minutes: 5
         steps:
             - env:
                   GATE_RESULT: ${{ needs.gate.result }}
-              run: test "$GATE_RESULT" = success
+                  IMAGE_RESULT: ${{ needs.image.result }}
+              run: test "$GATE_RESULT" = success && test "$IMAGE_RESULT" = success
 
     image:
-        needs: check
-        if: ${{ !cancelled() && (needs.check.result == 'success' || needs.check.result == 'skipped') }}
+        needs: gate
+        if: ${{ !cancelled() && (needs.gate.result == 'success' || needs.gate.result == 'skipped') }}
         runs-on: ubuntu-latest
         timeout-minutes: 20
         permissions:
