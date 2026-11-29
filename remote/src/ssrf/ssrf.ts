@@ -7,7 +7,7 @@ import ipaddr from 'ipaddr.js'
 import { lookup as dnsLookup } from 'node:dns'
 import pLimit from 'p-limit'
 
-import type { FetchLike } from '../../../src/standup.types'
+import type { FetchLike } from '../../../src/remote-api'
 import type { BodyLimits } from './streamed-body'
 
 import {

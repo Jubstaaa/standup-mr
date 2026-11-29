@@ -6,7 +6,6 @@ on:
         paths:
             - 'remote/**'
             - 'src/**'
-            - 'mcp/**'
             - 'skills/**'
             - 'assets/**'
             - 'package.json'
@@ -78,7 +77,7 @@ jobs:
                   registry: ghcr.io
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
-            - uses: Jubstaaa/deploy-actions/ssh@8ee51da13cf7b97f4434c8fe03082f108606dbd5 # v2.5.0
+            - uses: Jubstaaa/deploy-actions/ssh@bbf771c39e028fce882239cb12d897e14decae60 # v2.6.0
               with:
                   host: ${{ secrets.DO_HOST }}
                   user: ${{ secrets.DO_USER }}
@@ -86,7 +85,7 @@ jobs:
                   known-hosts: ${{ secrets.DO_KNOWN_HOSTS }}
             - name: Prepare the data directory
               run: ssh droplet 'mkdir -p /opt/standup-mr/data && chown 1000:1000 /opt/standup-mr/data'
-            - uses: Jubstaaa/deploy-actions/compose@8ee51da13cf7b97f4434c8fe03082f108606dbd5 # v2.5.0
+            - uses: Jubstaaa/deploy-actions/compose@bbf771c39e028fce882239cb12d897e14decae60 # v2.6.0
               with:
                   app-dir: /opt/standup-mr
                   compose-file: remote/docker-compose.yml

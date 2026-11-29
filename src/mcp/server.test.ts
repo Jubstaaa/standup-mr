@@ -2,11 +2,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { describe, expect, it } from 'bun:test'
 
-import type { Provider } from '../src/providers/base/base.types'
+import type { Provider } from '../providers/base/base.types'
 
-import { runInstructionsTool } from '../src/mcp-tools/mcp-tools'
-import { INSTRUCTIONS_TOOL_DESCRIPTION } from '../src/mcp-tools/mcp-tools.constants'
-import { WEBHOOK_KINDS } from '../src/notify/notify.constants'
+import { runInstructionsTool } from '../mcp-tools/mcp-tools'
+import { INSTRUCTIONS_TOOL_DESCRIPTION } from '../mcp-tools/mcp-tools.constants'
+import { WEBHOOK_KINDS } from '../notify/notify.constants'
 import { createServer } from './server'
 import {
     collect,

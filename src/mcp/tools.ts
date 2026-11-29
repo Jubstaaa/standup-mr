@@ -1,9 +1,9 @@
 import { z } from 'zod'
 
-import type { ToolResult } from '../src/mcp-tools/mcp-tools'
-import type { WebhookKind } from '../src/notify/notify.types'
-import type { Provider } from '../src/providers/base/base.types'
-import type { StandupReport } from '../src/standup.types'
+import type { ToolResult } from '../mcp-tools/mcp-tools'
+import type { WebhookKind } from '../notify/notify.types'
+import type { Provider } from '../providers/base/base.types'
+import type { StandupReport } from '../standup.types'
 
 import {
     failure,
@@ -11,10 +11,10 @@ import {
     LANG_ARG_SCHEMA,
     POST_TEXT_ARG_SCHEMA,
     text,
-} from '../src/mcp-tools/mcp-tools'
-import { inferWebhookKind, postWebhook } from '../src/notify/notify'
-import { connect } from '../src/providers/select'
-import { collect as collectReport } from '../src/report/report'
+} from '../mcp-tools/mcp-tools'
+import { inferWebhookKind, postWebhook } from '../notify/notify'
+import { connect } from '../providers/select'
+import { collect as collectReport } from '../report/report'
 
 export interface CollectOptions {
     host?: string | undefined

@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { bodyText } from '../testing/body-text'
+import { bodyText } from '../notify/body-text.fixtures'
 import { main } from './cli'
 
 const repoRoot = join(import.meta.dir, '..', '..')
@@ -76,6 +76,19 @@ describe('main', () => {
 
         expect(code).toBe(1)
         expect(String(stderr.mock.calls[0]![0])).toContain('bogus')
+        stdout.mockRestore()
+        stderr.mockRestore()
+    })
+
+    it('treats an Object.prototype name as an unknown command', async () => {
+        const { stderr, stdout } = spyOutputs()
+
+        const code = await main(['constructor'])
+
+        expect(code).toBe(1)
+        expect(String(stderr.mock.calls[0]![0])).toContain(
+            'Unknown command: constructor'
+        )
         stdout.mockRestore()
         stderr.mockRestore()
     })

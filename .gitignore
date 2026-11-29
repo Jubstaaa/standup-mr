@@ -5,3 +5,5 @@ dist/
 coverage/
 .superpowers/
 .env
+.mcp.json
+.claude/

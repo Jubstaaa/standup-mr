@@ -1,6 +1,4 @@
-import escapeHtml from 'escape-html'
-
-import type { ProviderKind } from '../../../src/standup.types'
+import type { ProviderKind } from '../../../src/remote-api'
 import type { Account } from '../accounts/accounts.types'
 import type { Schedule, Webhook } from '../store/store.types'
 import type { ClientIdentity } from './client-identity'
@@ -23,6 +21,7 @@ import {
     MERGE_LINE,
     PROVIDER_ICONS,
 } from './connect-page.icons'
+import { escapeHtml } from './escape-html'
 
 export interface ConnectPageModel {
     accounts: Account[]
