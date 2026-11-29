@@ -27,8 +27,8 @@ export function toChatText(markdown: string, kind: WebhookKind): string {
 }
 
 function convertLine(line: string): string {
-    const heading = /^#{1,6}\s+(.*)$/.exec(line)
-    if (heading) return `*${heading[1]}*`
+    const heading = /^#{1,6}\s+(\S.*)?$/.exec(line)
+    if (heading) return `*${heading[1] ?? ''}*`
     return line.replaceAll(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '*$1*')
 }
 
