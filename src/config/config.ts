@@ -39,6 +39,8 @@ interface ExecFailure {
     status?: null | number
 }
 
+type ResolveTokenRest = [labels?: ProviderLabels, envHost?: string]
+
 export function ghHosts(): string[] {
     return parseLoggedInHosts(cliStatus('gh'))
 }
@@ -95,8 +97,7 @@ export function resolveToken(
     cliToken?: string,
     envToken?: string,
     lookup?: (host: string) => string,
-    labels: ProviderLabels = GITLAB_LABELS,
-    envHost?: string
+    ...[labels = GITLAB_LABELS, envHost]: ResolveTokenRest
 ): string {
     if (cliToken) return cliToken
 

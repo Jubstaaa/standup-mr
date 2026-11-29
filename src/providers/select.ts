@@ -32,56 +32,15 @@ export function chooseKind(options: SelectOptions = {}): ProviderKind {
     const env = options.env ?? process.env
     const probe = options.probe ?? DEFAULT_PROBE
 
-    if (options.provider) {
-        if (options.provider === 'github' || options.provider === 'gitlab') {
-            return options.provider
-        }
-        throw new ConfigError(
-            `Unknown provider "${options.provider}" for --provider. Use github or gitlab.`
-        )
-    }
-
-    if (options.host) {
-        const host = options.host.toLowerCase()
-        if (host === DOT_COM || host.includes('github')) return 'github'
-        if (host === 'gitlab.com' || host.includes('gitlab')) return 'gitlab'
-    }
-
+    if (options.provider) return parseKind(options.provider, '--provider')
+    const fromHost = options.host ? kindFromHost(options.host) : undefined
+    if (fromHost) return fromHost
     if (env.STANDUP_PROVIDER) {
-        if (
-            env.STANDUP_PROVIDER === 'github' ||
-            env.STANDUP_PROVIDER === 'gitlab'
-        ) {
-            return env.STANDUP_PROVIDER
-        }
-        throw new ConfigError(
-            `Unknown provider "${env.STANDUP_PROVIDER}" for STANDUP_PROVIDER. Use github or gitlab.`
-        )
+        return parseKind(env.STANDUP_PROVIDER, 'STANDUP_PROVIDER')
     }
 
-    const hasGitHubEnv = Boolean(env.GITHUB_HOST || env.GITHUB_TOKEN)
-    const hasGitLabEnv = Boolean(env.GITLAB_HOST || env.GITLAB_TOKEN)
-    if (hasGitHubEnv !== hasGitLabEnv) return hasGitHubEnv ? 'github' : 'gitlab'
-    if (hasGitHubEnv && hasGitLabEnv) {
-        const ghHost = Boolean(env.GITHUB_HOST)
-        const glabHost = Boolean(env.GITLAB_HOST)
-        if (ghHost !== glabHost) return ghHost ? 'github' : 'gitlab'
-        throw new ConfigError(
-            'Both GITHUB_* and GITLAB_* are configured. ' +
-                'Pass --provider github or --provider gitlab.'
-        )
-    }
-
-    const ghLoggedIn = probe.github().length > 0
-    const glabLoggedIn = probe.gitlab().length > 0
-    if (ghLoggedIn !== glabLoggedIn) return ghLoggedIn ? 'github' : 'gitlab'
-    if (ghLoggedIn && glabLoggedIn) {
-        throw new ConfigError(
-            'Both gh and glab are authenticated. ' +
-                'Pass --provider github or --provider gitlab.'
-        )
-    }
-
+    const detected = kindFromEnv(env) ?? kindFromLogins(probe)
+    if (detected) return detected
     throw new ConfigError(
         'No provider configured. Pass --provider with --host and --token, set ' +
             'GITHUB_* or GITLAB_* environment variables, or log in with gh or glab.'
@@ -144,5 +103,52 @@ function hostFrom(
         undefined,
         found.length > 0 ? found : fallback,
         labels
+    )
+}
+
+function kindFromEnv(
+    env: Record<string, string | undefined>
+): ProviderKind | undefined {
+    const hasGitHubEnv = Boolean(env.GITHUB_HOST || env.GITHUB_TOKEN)
+    const hasGitLabEnv = Boolean(env.GITLAB_HOST || env.GITLAB_TOKEN)
+    if (hasGitHubEnv !== hasGitLabEnv) return hasGitHubEnv ? 'github' : 'gitlab'
+    if (!hasGitHubEnv) return undefined
+
+    const hasGitHubHost = Boolean(env.GITHUB_HOST)
+    const hasGitLabHost = Boolean(env.GITLAB_HOST)
+    if (hasGitHubHost !== hasGitLabHost) {
+        return hasGitHubHost ? 'github' : 'gitlab'
+    }
+    throw new ConfigError(
+        'Both GITHUB_* and GITLAB_* are configured. ' +
+            'Pass --provider github or --provider gitlab.'
+    )
+}
+
+function kindFromHost(rawHost: string): ProviderKind | undefined {
+    const host = rawHost.toLowerCase()
+    if (host === DOT_COM || host.includes('github')) return 'github'
+    if (host === GITLAB_DOT_COM || host.includes('gitlab')) return 'gitlab'
+    return undefined
+}
+
+function kindFromLogins(probe: {
+    github: () => string[]
+    gitlab: () => string[]
+}): ProviderKind | undefined {
+    const ghLoggedIn = probe.github().length > 0
+    const glabLoggedIn = probe.gitlab().length > 0
+    if (ghLoggedIn !== glabLoggedIn) return ghLoggedIn ? 'github' : 'gitlab'
+    if (!ghLoggedIn) return undefined
+    throw new ConfigError(
+        'Both gh and glab are authenticated. ' +
+            'Pass --provider github or --provider gitlab.'
+    )
+}
+
+function parseKind(value: string, source: string): ProviderKind {
+    if (value === 'github' || value === 'gitlab') return value
+    throw new ConfigError(
+        `Unknown provider "${value}" for ${source}. Use github or gitlab.`
     )
 }
