@@ -5,9 +5,9 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 
-import { createTokenRefresher } from '../remote/src/accounts/accounts'
-import { Store } from '../remote/src/store/store'
-import { createRemoteServer } from '../remote/src/tools/tools'
+import { createTokenRefresher } from '../../remote/src/accounts/accounts'
+import { Store } from '../../remote/src/store/store'
+import { createRemoteServer } from '../../remote/src/tools/tools'
 import { createServer } from './server'
 
 async function clientSurface(server: McpServer) {

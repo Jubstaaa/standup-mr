@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 import type { Webhook } from './store.types'
 
-import { WEBHOOK_KINDS } from '../../../src/notify/notify.constants'
+import { WEBHOOK_KINDS } from '../../../src/remote-api'
 import { open, seal } from '../crypto/crypto'
 import { parseStored } from './stored-json'
 

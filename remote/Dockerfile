@@ -1,5 +1,5 @@
 # The remote server runs straight from TypeScript under Bun and imports the
-# package's own src/ (never mcp/, which is the local stdio server), so the
+# package's own src/ (never src/mcp/, which is the local stdio server), so the
 # image carries the repo minus everything the npm package or the tests need. Build from the repository root:
 #   docker build -f remote/Dockerfile .
 # Pinned by digest so a re-pushed tag cannot change what ships; Renovate

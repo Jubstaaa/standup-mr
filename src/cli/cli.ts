@@ -87,7 +87,7 @@ export async function main(argv: string[]): Promise<number> {
         }
 
         if (command === 'mcp') {
-            const { main: startMcpServer } = await import('../../mcp/server')
+            const { main: startMcpServer } = await import('../mcp/server')
             await startMcpServer()
             return 0
         }

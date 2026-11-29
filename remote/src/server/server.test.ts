@@ -16,7 +16,7 @@ import { Readable } from 'node:stream'
 
 import type { RemoteConfig } from '../config/config.types'
 
-import { bodyText } from '../../../src/testing/body-text'
+import { bodyText } from '../../../src/notify/body-text.fixtures'
 import { MAX_RESPONSE_BYTES } from '../ssrf/ssrf.constants'
 import { MIGRATIONS } from '../store/migrations'
 import { Store } from '../store/store'

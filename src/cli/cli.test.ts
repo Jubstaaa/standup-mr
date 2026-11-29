@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { bodyText } from '../testing/body-text'
+import { bodyText } from '../notify/body-text.fixtures'
 import { main } from './cli'
 
 const repoRoot = join(import.meta.dir, '..', '..')

@@ -2,8 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 
 import { z } from 'zod'
 
-import type { ToolResult } from '../../../src/mcp-tools/mcp-tools'
-import type { FetchLike, ProviderKind } from '../../../src/standup.types'
+import type { ToolResult } from '../../../src/remote-api'
+import type { FetchLike, ProviderKind } from '../../../src/remote-api'
 import type { TokenRefresher } from '../accounts/accounts'
 import type { Store } from '../store/store'
 
@@ -14,9 +14,9 @@ import {
     LANG_ARG_SCHEMA,
     POST_TEXT_ARG_SCHEMA,
     text,
-} from '../../../src/mcp-tools/mcp-tools'
-import { postWebhook } from '../../../src/notify/notify'
-import { collect } from '../../../src/report/report'
+} from '../../../src/remote-api'
+import { postWebhook } from '../../../src/remote-api'
+import { collect } from '../../../src/remote-api'
 import { pickAccount, providerFor } from '../accounts/accounts'
 import { errorMessage } from '../errors/errors'
 import {

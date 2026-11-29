@@ -4,7 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { realpathSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-import { createStandupServer } from '../src/mcp-tools/mcp-tools'
+import { createStandupServer } from '../mcp-tools/mcp-tools'
 import {
     POST_TOOL_DESCRIPTION,
     POST_TOOL_SCHEMA,

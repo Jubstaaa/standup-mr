@@ -6,7 +6,6 @@ on:
         paths:
             - 'remote/**'
             - 'src/**'
-            - 'mcp/**'
             - 'skills/**'
             - 'assets/**'
             - 'package.json'

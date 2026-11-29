@@ -17,7 +17,7 @@ export default defineConfig([
         clean: false,
         dts: false,
         entry: {
-            'mcp/server': 'mcp/server.ts',
+            'mcp/server': 'src/mcp/server.ts',
         },
         format: ['esm'],
         target: 'node22',
