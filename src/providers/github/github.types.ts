@@ -25,6 +25,10 @@ export interface PullReview {
     user?: { login?: string }
 }
 
+export interface RawCommit {
+    message?: string
+}
+
 export interface RawEvent {
     created_at: string
     payload?: {
@@ -59,8 +63,4 @@ export interface WorkflowRun {
     conclusion: null | string
     id: number
     name?: null | string
-}
-
-interface RawCommit {
-    message?: string
 }

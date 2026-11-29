@@ -51,12 +51,13 @@ export function buildUrl(
     params?: Record<string, number | string>
 ): string {
     const base = `${api}/${path}`
-    if (!params || Object.keys(params).length === 0) return base
-    const query = new URLSearchParams()
-    for (const [key, value] of Object.entries(params)) {
-        query.set(key, String(value))
-    }
-    return `${base}?${query.toString()}`
+    const query = new URLSearchParams(
+        Object.entries(params ?? {}).map(([key, value]): [string, string] => [
+            key,
+            String(value),
+        ])
+    ).toString()
+    return query ? `${base}?${query}` : base
 }
 
 export function unreachable(host: string, cause: unknown): ApiError {
@@ -113,20 +114,18 @@ export async function readJsonCapped(
     host: string,
     path: string
 ): Promise<unknown> {
-    const kept: Uint8Array[] = []
-    let size = 0
-    for await (const chunk of (response.body ??
-        []) as AsyncIterable<Uint8Array>) {
-        size += chunk.byteLength
-        if (size > maxBytes) {
-            throw new ApiError(
-                `${host} sent more than ${sizeLabel(maxBytes)} for ${path}.`
-            )
-        }
-        kept.push(chunk)
-    }
+    const capped = response.body?.pipeThrough(
+        byteCap(
+            maxBytes,
+            () =>
+                new ApiError(
+                    `${host} sent more than ${sizeLabel(maxBytes)} for ${path}.`
+                )
+        )
+    )
+    const text = await new Response(capped).text()
     try {
-        return JSON.parse(Buffer.concat(kept).toString('utf8'))
+        return JSON.parse(text)
     } catch {
         const type = response.headers.get('content-type') ?? 'none'
         throw new ApiError(
@@ -173,6 +172,20 @@ export async function readTail(
     if (bytes.length <= maxBytes) return bytes.toString('utf8')
     const tail = bytes.subarray(bytes.length - maxBytes).toString('utf8')
     return `[log truncated to its last ${sizeLabel(maxBytes)}]\n${tail}`
+}
+
+function byteCap(
+    maxBytes: number,
+    tooLarge: () => Error
+): TransformStream<Uint8Array, Uint8Array> {
+    let size = 0
+    return new TransformStream({
+        transform(chunk, controller) {
+            size += chunk.byteLength
+            if (size > maxBytes) controller.error(tooLarge())
+            else controller.enqueue(chunk)
+        },
+    })
 }
 
 function sizeLabel(bytes: number): string {

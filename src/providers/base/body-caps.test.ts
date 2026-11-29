@@ -54,6 +54,27 @@ describe('readJsonCapped', () => {
         ).rejects.toThrow(/h sent more than 1000 bytes for events/)
     })
 
+    it('stops pulling the stream once the cap is crossed', async () => {
+        let pulled = 0
+        const body = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                pulled += 1
+                controller.enqueue(new Uint8Array(400))
+            },
+        })
+
+        await expect(
+            readJsonCapped(new Response(body), 1000, 'h', 'events')
+        ).rejects.toThrow(/sent more than 1000 bytes/)
+        expect(pulled).toBeLessThan(10)
+    })
+
+    it('treats a response without a body as not JSON', async () => {
+        await expect(
+            readJsonCapped(new Response(null), 1000, 'h', 'user')
+        ).rejects.toThrow(/not JSON/)
+    })
+
     it('names a non-JSON answer without echoing the parser error', async () => {
         const page = streamed('<html>sign in</html>', {
             headers: { 'content-type': 'text/html' },

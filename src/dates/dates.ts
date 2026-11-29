@@ -1,10 +1,7 @@
-import { MS_PER_DAY } from './dates.constants'
+import { ISO_LOCALE, MS_PER_DAY } from './dates.constants'
 
 export function isoDay(day: Date): string {
-    const year = day.getFullYear()
-    const month = String(day.getMonth() + 1).padStart(2, '0')
-    const date = String(day.getDate()).padStart(2, '0')
-    return `${year}-${month}-${date}`
+    return day.toLocaleDateString(ISO_LOCALE)
 }
 
 export function label(day: Date, lang = 'en'): string {
@@ -22,10 +19,16 @@ export function label(day: Date, lang = 'en'): string {
 }
 
 export function localAt(iso: string): string {
-    const at = new Date(iso)
-    const hours = String(at.getHours()).padStart(2, '0')
-    const minutes = String(at.getMinutes()).padStart(2, '0')
-    return `${isoDay(at)}T${hours}:${minutes}`
+    return new Date(iso)
+        .toLocaleString(ISO_LOCALE, {
+            day: '2-digit',
+            hour: '2-digit',
+            hourCycle: 'h23',
+            minute: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+        })
+        .replace(' ', 'T')
 }
 
 export function localDay(iso: string): string {
