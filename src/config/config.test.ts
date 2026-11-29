@@ -57,16 +57,24 @@ describe('resolveToken', () => {
 
     it('sends the env token only to its own host', () => {
         expect(
-            resolveToken('github.com', undefined, 'env', () => '', {
-                envHost: 'github.com',
-                labels: GITLAB_LABELS,
-            })
+            resolveToken(
+                'github.com',
+                undefined,
+                'env',
+                () => '',
+                GITLAB_LABELS,
+                'github.com'
+            )
         ).toBe('env')
         expect(() =>
-            resolveToken('attacker.example', undefined, 'env', () => '', {
-                envHost: 'github.com',
-                labels: GITLAB_LABELS,
-            })
+            resolveToken(
+                'attacker.example',
+                undefined,
+                'env',
+                () => '',
+                GITLAB_LABELS,
+                'github.com'
+            )
         ).toThrow(/attacker\.example/)
     })
 
@@ -77,7 +85,8 @@ describe('resolveToken', () => {
                 undefined,
                 'env',
                 h => (h === 'enterprise.gh' ? 'cli-tok' : ''),
-                { envHost: 'github.com', labels: GITLAB_LABELS }
+                GITLAB_LABELS,
+                'github.com'
             )
         ).toBe('cli-tok')
     })
@@ -138,9 +147,13 @@ describe('resolveHost with github labels', () => {
 describe('resolveToken with github labels', () => {
     it('points at gh auth login for the given host', () => {
         expect(() =>
-            resolveToken('github.com', undefined, undefined, () => '', {
-                labels: GITHUB_LABELS,
-            })
+            resolveToken(
+                'github.com',
+                undefined,
+                undefined,
+                () => '',
+                GITHUB_LABELS
+            )
         ).toThrow(/gh auth login --hostname github\.com/)
     })
 })

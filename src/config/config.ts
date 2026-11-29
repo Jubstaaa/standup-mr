@@ -33,16 +33,13 @@ export const GITHUB_LABELS: ProviderLabels = {
     name: 'GitHub',
 }
 
-export interface ResolveTokenOptions {
-    envHost?: string | undefined
-    labels?: ProviderLabels | undefined
-}
-
 interface ExecFailure {
     code?: string
     signal?: NodeJS.Signals | null
     status?: null | number
 }
+
+type ResolveTokenRest = [labels?: ProviderLabels, envHost?: string]
 
 export function ghHosts(): string[] {
     return parseLoggedInHosts(cliStatus('gh'))
@@ -100,7 +97,7 @@ export function resolveToken(
     cliToken?: string,
     envToken?: string,
     lookup?: (host: string) => string,
-    { envHost, labels = GITLAB_LABELS }: ResolveTokenOptions = {}
+    ...[labels = GITLAB_LABELS, envHost]: ResolveTokenRest
 ): string {
     if (cliToken) return cliToken
 

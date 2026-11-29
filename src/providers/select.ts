@@ -64,7 +64,8 @@ export function connect(options: SelectOptions = {}): Provider {
             options.token,
             env.GITHUB_TOKEN,
             ghToken,
-            { envHost: env.GITHUB_HOST ?? DOT_COM, labels: GITHUB_LABELS }
+            GITHUB_LABELS,
+            env.GITHUB_HOST ?? DOT_COM
         )
         return new GitHubProvider(host, token)
     }
@@ -81,7 +82,8 @@ export function connect(options: SelectOptions = {}): Provider {
         options.token,
         env.GITLAB_TOKEN,
         glabToken,
-        { envHost: env.GITLAB_HOST ?? GITLAB_DOT_COM, labels: GITLAB_LABELS }
+        GITLAB_LABELS,
+        env.GITLAB_HOST ?? GITLAB_DOT_COM
     )
     return new GitLabProvider(host, token)
 }
