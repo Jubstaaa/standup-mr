@@ -339,7 +339,7 @@ describe('createTokenRefresher', () => {
             const line = logged.mock.calls.flat().join(' ')
             expect(line).toMatch(/bad_refresh_token/)
             expect(line).toMatch(/github\.com/)
-            expect(line).not.toMatch(/\brefresh\b(?!_token)/)
+            expect(line).not.toMatch(/\brefresh\b/)
         } finally {
             logged.mockRestore()
         }

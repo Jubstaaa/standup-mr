@@ -39,6 +39,13 @@ describe('toChatText', () => {
                 expect(toChatText('# A\n### B', kind)).toBe('*A*\n*B*')
             })
 
+            it('keeps an empty heading and long whitespace runs linear', () => {
+                expect(toChatText('##   ', kind)).toBe('**')
+                const started = performance.now()
+                toChatText(`#${' '.repeat(50_000)}\t`, kind)
+                expect(performance.now() - started).toBeLessThan(500)
+            })
+
             it('leaves inline code alone', () => {
                 expect(toChatText('job `quality` failed', kind)).toBe(
                     'job `quality` failed'
