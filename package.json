@@ -70,7 +70,7 @@
         "audit": "bun audit --audit-level=high",
         "knip": "knip --treat-config-hints-as-errors",
         "jscpd": "jscpd",
-        "depcruise": "depcruise src mcp remote/src --output-type err-long"
+        "depcruise": "depcruise src mcp remote/src --config .dependency-cruiser.ts --output-type err-long"
     },
     "dependencies": {
         "@modelcontextprotocol/sdk": "^1.32.1",
@@ -78,7 +78,7 @@
         "zod": "^4.6.6"
     },
     "devDependencies": {
-        "@jubstaa/config": "^3.3.0",
+        "@jubstaa/config": "^3.5.1",
         "@types/bun": "^1.0.0",
         "@types/node": "^22",
         "@typescript/native": "npm:typescript@^7.0.2",

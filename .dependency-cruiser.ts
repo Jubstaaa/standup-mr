@@ -1,6 +1,12 @@
+import type { IConfiguration } from 'dependency-cruiser'
+
+type BuiltInModules = NonNullable<
+    NonNullable<IConfiguration['options']>['builtInModules']
+>
+
 const TEST_ONLY = '[.](?:test|fixtures|cases)[.]ts$'
 
-module.exports = {
+const config: IConfiguration = {
     extends: '@jubstaa/config/dependency-cruiser',
     forbidden: [
         {
@@ -57,7 +63,7 @@ module.exports = {
     options: {
         builtInModules: {
             add: ['bun', 'bun:sqlite', 'bun:test'],
-        },
+        } as BuiltInModules,
 
         combinedDependencies: true,
         enhancedResolveOptions: {
@@ -69,3 +75,5 @@ module.exports = {
         skipAnalysisNotInRules: true,
     },
 }
+
+export default config

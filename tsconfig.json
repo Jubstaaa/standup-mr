@@ -10,6 +10,7 @@
         "types": ["node", "bun"]
     },
     "include": [
+        ".dependency-cruiser.ts",
         "eslint.config.ts",
         "prettier.config.ts",
         "tsup.config.ts",
