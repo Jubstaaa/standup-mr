@@ -137,6 +137,8 @@ the code in [`remote/`](remote/).
 private network is out of reach of a hosted server. Run the stdio server
 below on your own machine — the token never leaves it.
 
+**Running your own.** Copy `remote/.env.example` to `remote/.env` and fill it in before `docker compose up`: `PUBLIC_URL` is the origin your assistant sees, `ENCRYPTION_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`) that encrypts every stored token (losing it means every user reconnects), `BLOCKED_ADDRESSES` lists extra comma-separated addresses a self-hosted host must not resolve to, and the GitHub and GitLab entries are your OAuth applications.
+
 ## The four surfaces
 
 **CLI** — the core. Emits JSON; one runtime dependency (`p-map`).
