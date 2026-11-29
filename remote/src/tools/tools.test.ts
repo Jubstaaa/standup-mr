@@ -107,7 +107,7 @@ test('the server module graph leaves out local credential discovery', async () =
     expect(modules).toContain('src/mcp-tools/mcp-tools.ts')
     expect(
         modules.filter(path =>
-            /^(mcp\/|src\/config\/|src\/providers\/select)/.test(path)
+            /^(?:mcp\/|src\/config\/|src\/providers\/select)/.test(path)
         )
     ).toEqual([])
 })
