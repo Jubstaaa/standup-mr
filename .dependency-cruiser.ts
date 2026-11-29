@@ -7,7 +7,7 @@ type BuiltInModules = NonNullable<
 const TEST_ONLY = '[.](?:test|fixtures|cases)[.]ts$'
 
 const config: IConfiguration = {
-    extends: './node_modules/@jubstaa/config/dist/dependency-cruiser.js',
+    extends: '@jubstaa/config/dependency-cruiser',
     forbidden: [
         {
             from: { orphan: true, pathNot: ['[.]d[.]ts$'] },
