@@ -67,33 +67,21 @@ jobs:
                       exit 1
                   fi
                   docker buildx imagetools inspect "$IMAGE:$IMAGE_TAG" > /dev/null
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  sparse-checkout: remote/docker-compose.yml
-                  sparse-checkout-cone-mode: false
             - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
               with:
                   registry: ghcr.io
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
-            - uses: Jubstaaa/deploy-actions/ssh@859621ddce2e62e26ea282f0c8f0c680c37fe517 # v2.7.0
+            - uses: Jubstaaa/deploy-actions/ssh@7a524d64ab44cd587244138831bdbd190002fc85 # v3.0.0
               with:
                   host: ${{ secrets.DO_HOST }}
                   user: ${{ secrets.DO_USER }}
                   key: ${{ secrets.DO_SSH_KEY }}
                   known-hosts: ${{ secrets.DO_KNOWN_HOSTS }}
-            - name: Prepare the data directory
-              run: ssh droplet 'mkdir -p /opt/standup-mr/data && chown 1000:1000 /opt/standup-mr/data'
-            - uses: Jubstaaa/deploy-actions/compose@859621ddce2e62e26ea282f0c8f0c680c37fe517 # v2.7.0
+            - uses: Jubstaaa/deploy-actions/compose@7a524d64ab44cd587244138831bdbd190002fc85 # v3.0.0
               with:
-                  app-dir: /opt/standup-mr
-                  compose-file: remote/docker-compose.yml
-                  container: standup-mr
                   image: ${{ env.IMAGE }}
                   tag: ${{ env.IMAGE_TAG }}
-                  health-url: http://127.0.0.1:3007/health
-                  sqlite-snapshot: /opt/standup-mr/data/standup.db
                   restore-snapshot: ${{ env.RESTORE_SNAPSHOT }}
 
     alert:
