@@ -85,6 +85,8 @@ jobs:
                   exit-code: '1'
                   cache-dir: ${{ runner.temp }}/trivy
                   cache: 'false'
+            - name: Use the production compose file
+              run: curl -fsSL --retry 3 -o remote/docker-compose.yml https://raw.githubusercontent.com/Jubstaaa/webgooh-stacks/main/apps/standup-mr/docker-compose.yml
             - name: Start candidate
               env:
                   IMAGE_TAG: candidate
