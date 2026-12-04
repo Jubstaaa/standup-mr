@@ -35,8 +35,6 @@ jobs:
     ci:
         if: ${{ !inputs.image_tag }}
         uses: ./.github/workflows/ci.yml
-        with:
-            run-check: false
         permissions:
             contents: read
             packages: write
@@ -72,13 +70,13 @@ jobs:
                   registry: ghcr.io
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
-            - uses: Jubstaaa/deploy-actions/ssh@7a524d64ab44cd587244138831bdbd190002fc85 # v3.0.0
+            - uses: Jubstaaa/deploy-actions/ssh@6f660290de83a65ba982911239149d2d9cac2bba # v3.1.0
               with:
                   host: ${{ secrets.DO_HOST }}
                   user: ${{ secrets.DO_USER }}
                   key: ${{ secrets.DO_SSH_KEY }}
                   known-hosts: ${{ secrets.DO_KNOWN_HOSTS }}
-            - uses: Jubstaaa/deploy-actions/compose@7a524d64ab44cd587244138831bdbd190002fc85 # v3.0.0
+            - uses: Jubstaaa/deploy-actions/compose@6f660290de83a65ba982911239149d2d9cac2bba # v3.1.0
               with:
                   image: ${{ env.IMAGE }}
                   tag: ${{ env.IMAGE_TAG }}

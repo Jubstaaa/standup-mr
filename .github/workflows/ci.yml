@@ -3,11 +3,6 @@ name: CI
 on:
     pull_request:
     workflow_call:
-        inputs:
-            run-check:
-                description: 'Run the check job. remote.yml skips it: the ruleset only merges up-to-date branches whose check passed, so main already holds a checked tree.'
-                type: boolean
-                default: true
 
 permissions:
     contents: read
@@ -21,27 +16,14 @@ env:
 
 jobs:
     gate:
-        if: ${{ github.event_name == 'pull_request' || inputs.run-check }}
-        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@859621ddce2e62e26ea282f0c8f0c680c37fe517 # v2.7.0
+        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@6f660290de83a65ba982911239149d2d9cac2bba # v3.1.0
         with:
             node-version-file: .node-version
             scripts: |
                 test:tz
 
-    check:
-        needs: [gate, image]
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || inputs.run-check) }}
-        runs-on: ubuntu-latest
-        timeout-minutes: 5
-        steps:
-            - env:
-                  GATE_RESULT: ${{ needs.gate.result }}
-                  IMAGE_RESULT: ${{ needs.image.result }}
-              run: test "$GATE_RESULT" = success && test "$IMAGE_RESULT" = success
-
     image:
         needs: gate
-        if: ${{ !cancelled() && (needs.gate.result == 'success' || needs.gate.result == 'skipped') }}
         runs-on: ubuntu-latest
         timeout-minutes: 20
         permissions:
@@ -74,17 +56,9 @@ jobs:
                   build-args: APT_REFRESH=${{ steps.day.outputs.date }}
                   cache-from: type=gha
                   cache-to: type=gha,mode=max
-            - name: Trivy (candidate image)
-              uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+            - uses: Jubstaaa/deploy-actions/image-scan@6f660290de83a65ba982911239149d2d9cac2bba # v3.1.0
               with:
-                  scan-type: image
-                  image-ref: ${{ env.IMAGE }}:candidate
-                  version: v0.76.2
-                  severity: HIGH,CRITICAL
-                  ignore-unfixed: true
-                  exit-code: '1'
-                  cache-dir: ${{ runner.temp }}/trivy
-                  cache: 'false'
+                  image: ${{ env.IMAGE }}:candidate
             - name: Use the production compose file
               run: curl -fsSL --retry 3 -o remote/docker-compose.yml https://raw.githubusercontent.com/Jubstaaa/webgooh-stacks/main/apps/standup-mr/docker-compose.yml
             - name: Start candidate
@@ -122,3 +96,13 @@ jobs:
             - name: Push the SHA tag
               if: github.ref == 'refs/heads/main'
               run: docker push "$IMAGE:$GITHUB_SHA"
+
+    check:
+        if: always()
+        needs: [gate, image]
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+              with:
+                  jobs: ${{ toJSON(needs) }}

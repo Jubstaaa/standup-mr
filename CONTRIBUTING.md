@@ -233,22 +233,23 @@ either way isn't covering anything.
 3. Changes under `remote/` also build the server image in the `Remote`
    workflow; it deploys from `main` after merge (see "Deploying and rolling
    back the hosted server")
-4. Add an entry under `[Unreleased]` in `CHANGELOG.md` for user-facing changes
+4. Title the pull request as a Conventional Commit (`feat:`, `fix:` …); release-please writes `CHANGELOG.md` from it
 5. Request review from maintainers
 6. Address any feedback
 7. Merge once approved!
 
 ## Releasing (maintainers)
 
-1. On an up-to-date branch, move the `[Unreleased]` entries in `CHANGELOG.md`
-   under a `## [x.y.z] - YYYY-MM-DD` heading. The GitHub release notes are cut
-   from that heading, and the release fails without it.
-2. `npm version <patch|minor|major> --no-git-tag-version`. The `version` script
-   (`scripts/sync-versions.mjs`) also bumps `.claude-plugin/*.json`,
-   `gemini-extension.json` and `server.json`; the release refuses a tag whose
-   manifests disagree with `package.json`.
-3. Merge that through a pull request, then tag the merge commit on `main`:
-   `git tag vX.Y.Z <sha>` and `git push origin vX.Y.Z`.
+release-please keeps a release pull request open on `main`. It bumps the
+version in `package.json` and, through `extra-files` in
+`release-please-config.json`, in `.claude-plugin/plugin.json`,
+`.claude-plugin/marketplace.json`, `gemini-extension.json` and `server.json`,
+and writes the `CHANGELOG.md` entry from the merged pull request titles. Merging
+that pull request tags the release; the release refuses a tag whose manifests
+disagree with `package.json`.
+
+A commit that only touches the lockfile or a dev dependency is a `chore(deps)`,
+so it does not cut a release on its own.
 
 The `Release` workflow then runs four jobs:
 
