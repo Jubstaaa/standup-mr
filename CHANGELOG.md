@@ -4,6 +4,14 @@ All notable changes to standup-mr are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1](https://github.com/Jubstaaa/standup-mr/compare/v1.2.0...v1.2.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update cross-spawn to 7.1 for GHSA-ghv9-86vm-4v8m ([#102](https://github.com/Jubstaaa/standup-mr/issues/102)) ([944dd05](https://github.com/Jubstaaa/standup-mr/commit/944dd057b82eb04f9efc1880ba05b75dca0cf8d9))
+* keep release tags as vX.Y.Z in manifest mode ([#113](https://github.com/Jubstaaa/standup-mr/issues/113)) ([af91d9a](https://github.com/Jubstaaa/standup-mr/commit/af91d9a31f38f26f206a99d9d7de928abfd982bb))
+
 ## [1.2.0] - 2026-11-27
 
 ### Added
