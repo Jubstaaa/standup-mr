@@ -35,8 +35,6 @@ jobs:
     ci:
         if: ${{ !inputs.image_tag }}
         uses: ./.github/workflows/ci.yml
-        with:
-            run-check: false
         permissions:
             contents: read
             packages: write
