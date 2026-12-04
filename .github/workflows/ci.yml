@@ -16,7 +16,7 @@ env:
 
 jobs:
     gate:
-        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@6e1ce4a220bb28b25151ac256bebb71d5494b804 # v3.0.4
+        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@6f660290de83a65ba982911239149d2d9cac2bba # v3.1.0
         with:
             node-version-file: .node-version
             scripts: |
@@ -56,17 +56,9 @@ jobs:
                   build-args: APT_REFRESH=${{ steps.day.outputs.date }}
                   cache-from: type=gha
                   cache-to: type=gha,mode=max
-            - name: Trivy (candidate image)
-              uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+            - uses: Jubstaaa/deploy-actions/image-scan@6f660290de83a65ba982911239149d2d9cac2bba # v3.1.0
               with:
-                  scan-type: image
-                  image-ref: ${{ env.IMAGE }}:candidate
-                  version: v0.76.2
-                  severity: HIGH,CRITICAL
-                  ignore-unfixed: true
-                  exit-code: '1'
-                  cache-dir: ${{ runner.temp }}/trivy
-                  cache: 'false'
+                  image: ${{ env.IMAGE }}:candidate
             - name: Use the production compose file
               run: curl -fsSL --retry 3 -o remote/docker-compose.yml https://raw.githubusercontent.com/Jubstaaa/webgooh-stacks/main/apps/standup-mr/docker-compose.yml
             - name: Start candidate
