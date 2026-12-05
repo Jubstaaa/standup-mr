@@ -4,6 +4,13 @@ All notable changes to standup-mr are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2](https://github.com/Jubstaaa/standup-mr/compare/v1.2.1...v1.2.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** move cross-spawn past GHSA-w3gc-668g-rf8f ([#117](https://github.com/Jubstaaa/standup-mr/issues/117)) ([11f89bc](https://github.com/Jubstaaa/standup-mr/commit/11f89bcfca1ad69809cf70934dd75b27fefd54a1))
+
 ## [1.2.1](https://github.com/Jubstaaa/standup-mr/compare/v1.2.0...v1.2.1) (2026-12-04)
 
 
