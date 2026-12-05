@@ -4,6 +4,13 @@ All notable changes to standup-mr are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.3](https://github.com/Jubstaaa/standup-mr/compare/v1.2.2...v1.2.3) (2026-12-05)
+
+
+### Bug Fixes
+
+* **ci:** check out .node-version before setting up Node in the npm job ([#119](https://github.com/Jubstaaa/standup-mr/issues/119)) ([79baee4](https://github.com/Jubstaaa/standup-mr/commit/79baee44ccbf3461c8899465630e36af801711c7))
+
 ## [1.2.2](https://github.com/Jubstaaa/standup-mr/compare/v1.2.1...v1.2.2) (2026-12-05)
 
 
