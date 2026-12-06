@@ -160,71 +160,7 @@ skill. From inside Claude Code:
 
 Then type `/standup`. Updates come with `/plugin marketplace update standup-mr`.
 
-### Using it from Cursor, Codex, or another assistant
-
-If you're not using Claude Code, wire up the MCP server for live data and
-paste in the note-writing rules separately.
-
-**Cursor** — add to `~/.cursor/mcp.json` (global) or `.cursor/mcp.json`
-(project-local):
-
-```json
-{
-    "mcpServers": {
-        "standup": {
-            "command": "npx",
-            "args": ["-y", "standup-mr", "mcp"],
-            "env": {
-                "GITHUB_TOKEN": "ghp_..."
-            }
-        }
-    }
-}
-```
-
-**Codex** — add to `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.standup]
-command = "npx"
-args = ["-y", "standup-mr", "mcp"]
-
-[mcp_servers.standup.env]
-GITHUB_TOKEN = "ghp_..."
-```
-
-The exact config key and file path are version-dependent for both clients —
-if a snippet above doesn't work, check [Cursor's MCP
-docs](https://docs.cursor.com/context/mcp) or Codex's own config
-documentation for the current format rather than trusting this file blindly.
-
-The server exposes three tools:
-
-| Tool                    | What it does                                                                                 |
-| ----------------------- | -------------------------------------------------------------------------------------------- |
-| `get_standup_data`      | Reads the provider and returns the report as JSON. Optional `provider`, `host`, `lang`.      |
-| `get_note_instructions` | Returns the note-writing rules, so the assistant can write the note the way the skill would. |
-| `post_standup_note`     | Posts a finished note to a Slack, Discord or Google Chat webhook.                            |
-
-`post_standup_note` reads the webhook URL from `STANDUP_WEBHOOK_URL` and never
-takes it as an argument — anyone holding that URL can post to the channel, so
-it belongs with the tokens, not in a transcript. The payload shape is inferred
-from the URL: an https webhook path on hooks.slack.com, chat.googleapis.com or
-discord.com, with no credentials or custom port. Any other URL needs `kind`.
-
-Three shapes are implemented: `slack` and `google-chat` both post `{"text"}`,
-`discord` posts `{"content"}`.
-
-Slack and Google Chat do not render standard Markdown, so the note is rewritten
-on the way out: `**bold**` becomes `*bold*` and a `##` heading becomes a bold
-line. Inline code, fenced blocks and their contents are left alone. Discord
-speaks Markdown natively and is sent untouched. Mentions are neutralised on
-every kind, so a merge request title holding `<!channel>`, `<@U1>` or
-`<users/all>` cannot ping anyone. Anything else that accepts a Slack-shaped body —
-Mattermost, Rocket.Chat, an n8n or Zapier endpoint — works today by passing
-`kind: "slack"`, or `--slack URL` on the CLI.
-
-Outside MCP, the same rules are available on stdout:
+Cursor, Codex and other MCP clients run the same local server; their configuration, the three tools and how `post_standup_note` sends a note are in [`mcp/README.md`](mcp/README.md). Outside MCP, the note-writing rules are on stdout:
 
 ```bash
 npx standup-mr instructions >> AGENTS.md
@@ -311,23 +247,6 @@ updated continuously and is not tied to the npm version.
   `job log unavailable: HTTP N` or `no failed job found …` error line. The merge
   request is blocked either way; only the explanation is missing. Server
   errors are retried twice first, and a rejected token still fails the run.
-
-## Upgrading from 0.1.x
-
-0.2.0 changes the JSON output, the library API, and the MCP options. If you
-pipe `standup fetch` into anything, or import the package, read
-[`CHANGELOG.md`](CHANGELOG.md) before upgrading. The short version:
-
-- `previous` and `previousEvents` are replaced by `previousDays[]`, one entry
-  per active day, so a weekend no longer swallows Friday. `jq .previous` now
-  returns `null` with no error.
-- `MergeRequest`, `Review` and `Blocker` carry a required `provider` field, and
-  `Provider.getReviews` takes an `Identity` rather than a numeric id.
-- The MCP `CollectOptions.provider` is now a provider _name_; inject a
-  `Provider` instance through `providerImpl`.
-
-Claude Code plugin users should run `/plugin marketplace update standup-mr` —
-the `standup` skill changed along with the report shape.
 
 ## License
 
