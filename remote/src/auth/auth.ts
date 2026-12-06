@@ -57,3 +57,7 @@ export async function migrateAuth(auth: Auth): Promise<void> {
     const { runMigrations } = await getMigrations(auth.options)
     await runMigrations()
 }
+
+export function connectionIdFor(userId: string, clientId: string): string {
+    return `${userId}:${clientId}`
+}

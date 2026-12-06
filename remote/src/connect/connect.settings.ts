@@ -70,7 +70,9 @@ export function sendTest(deps: ConnectDeps): PendingHandler {
             await sendDigest(deps, pending.connectionId)
             return c.redirect(pageUrl(pending.id, { notice: 'test-posted' }))
         } catch (error) {
-            return c.redirect(pageUrl(pending.id, { error: digestErrorCode(error) }))
+            return c.redirect(
+                pageUrl(pending.id, { error: digestErrorCode(error) })
+            )
         }
     }
 }

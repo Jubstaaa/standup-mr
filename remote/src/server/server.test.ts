@@ -1,5 +1,5 @@
 import type { AxiosResponse } from 'axios'
-import type { Server } from 'node:http'
+import type { Hono } from 'hono'
 
 import { bodyText } from '@standup/notify/body-text.fixtures'
 import axios from 'axios'
@@ -12,11 +12,16 @@ import {
     spyOn,
     test,
 } from 'bun:test'
+import { Database } from 'bun:sqlite'
 import { createHash, randomBytes } from 'node:crypto'
 import { Readable } from 'node:stream'
 
+import type { Auth } from '../auth/auth'
 import type { RemoteConfig } from '../config/config.types'
 
+import { createAuth, migrateAuth } from '../auth/auth'
+import { CONNECT_COOKIE } from '../connect/connect.constants'
+import { logger } from '../logger/logger'
 import { MAX_RESPONSE_BYTES } from '../ssrf/ssrf.constants'
 import { MIGRATIONS } from '../store/migrations'
 import { Store } from '../store/store'
@@ -26,11 +31,14 @@ import { createApp, createServices } from './server'
 afterEach(removeStoresOnDisk)
 
 const REDIRECT_URI = 'https://claude.ai/api/mcp/auth_callback'
+const AUTH_SECRET = randomBytes(32).toString('base64')
+const KEY = randomBytes(32)
 const verifier = randomBytes(32).toString('base64url')
 const challenge = createHash('sha256').update(verifier).digest('base64url')
 
+let auth: Auth
 let base: string
-let server: Server
+let server: ReturnType<typeof Bun.serve>
 let store: Store
 
 const tokenRequests: URLSearchParams[] = []
@@ -60,53 +68,100 @@ const fakeUpstream = async (url: string, init?: RequestInit) => {
     return new Response('not found', { status: 404 })
 }
 
-beforeAll(async () => {
-    const config: RemoteConfig = {
-        baseUrl: new URL('http://localhost'),
+function settingsFor(baseUrl: URL): RemoteConfig {
+    return {
+        authSecret: AUTH_SECRET,
+        baseUrl,
         blockedAddresses: [],
         databasePath: ':memory:',
-        encryptionKey: randomBytes(32),
+        encryptionKey: KEY,
         port: 0,
     }
-    store = new Store(':memory:', config.encryptionKey)
-    const app = createApp(
-        config,
+}
+
+async function authFor(baseUrl: URL): Promise<Auth> {
+    const created = createAuth({
+        baseUrl,
+        database: new Database(':memory:'),
+        mcpUrl: new URL('/mcp', baseUrl),
+        secret: AUTH_SECRET,
+    })
+    await migrateAuth(created)
+    return created
+}
+
+beforeAll(async () => {
+    let app: Hono | undefined
+    server = Bun.serve({
+        fetch: (request, bunServer) => app!.fetch(request, bunServer),
+        port: 0,
+    })
+    base = `http://127.0.0.1:${server.port}`
+    const settings = settingsFor(new URL(base))
+    store = new Store(':memory:', KEY)
+    auth = await authFor(settings.baseUrl)
+    app = createApp(
+        settings,
         store,
-        createServices(config, store, {
+        auth,
+        createServices(settings, store, {
             fetchImpl: fakeUpstream,
             lookup: (_host, _options, callback) =>
                 callback(null, [{ address: '140.82.112.3', family: 4 }]),
         })
     )
-    server = await new Promise<Server>(resolve => {
-        const listening = app.listen(0, () => resolve(listening))
-    })
-    const address = server.address()
-    base = `http://127.0.0.1:${typeof address === 'object' ? address?.port : 0}`
 })
 
-afterAll(() => {
-    server.close()
+afterAll(async () => {
+    await server.stop(true)
     store.close()
 })
 
-let cookie = ''
+class CookieJar {
+    private readonly cookies = new Map<string, string>()
 
-function browser(path: string, init: RequestInit = {}) {
-    return fetch(`${base}${path}`, {
-        redirect: 'manual',
-        ...init,
-        headers: {
-            ...Object.fromEntries(new Headers(init.headers)),
-            Cookie: cookie,
-        },
-    })
+    header(): string {
+        return [...this.cookies]
+            .map(([name, value]) => `${name}=${value}`)
+            .join('; ')
+    }
+
+    keep(response: Response): void {
+        for (const line of response.headers.getSetCookie()) {
+            const pair = line.split(';')[0] ?? ''
+            const split = pair.indexOf('=')
+            this.cookies.set(pair.slice(0, split), pair.slice(split + 1))
+        }
+    }
+
+    value(name: string): string | undefined {
+        return this.cookies.get(name)
+    }
 }
 
-function connectionOf(pagePath: string, secret = cookie.split('=')[1]) {
-    return store.authorizations.getPending(
+function browserFor(jar: CookieJar) {
+    return async (path: string, init: RequestInit = {}) => {
+        const response = await fetch(`${base}${path}`, {
+            redirect: 'manual',
+            ...init,
+            headers: {
+                ...Object.fromEntries(new Headers(init.headers)),
+                Cookie: jar.header(),
+                Origin: base,
+            },
+        })
+        jar.keep(response)
+        return response
+    }
+}
+
+const jar = new CookieJar()
+const browser = browserFor(jar)
+
+function connectionOf(pagePath: string, from = jar) {
+    return store.pending.get(
         pagePath.split('/').pop()!,
-        secret,
+        from.value(CONNECT_COOKIE),
         Date.now()
     )!.connectionId
 }
@@ -131,43 +186,75 @@ function rpc(token: null | string, body: object) {
     })
 }
 
-async function startFlow(clientId: string) {
-    const url = new URL(`${base}/authorize`)
-    url.search = new URLSearchParams({
+async function rpcResult<T>(token: string, body: object): Promise<T> {
+    const response = await rpc(token, body)
+    const text = await response.text()
+    const data = text
+        .split('\n')
+        .find(line => line.startsWith('data: '))
+        ?.slice('data: '.length)
+    return JSON.parse(data ?? text) as T
+}
+
+async function register(clientName: string, redirectUri: string) {
+    const response = await fetch(`${base}/api/auth/oauth2/register`, {
+        body: JSON.stringify({
+            client_name: clientName,
+            redirect_uris: [redirectUri],
+            token_endpoint_auth_method: 'none',
+        }),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+    })
+    return response
+}
+
+async function startFlow(
+    clientId: string,
+    options: { flowJar?: CookieJar; redirectUri?: string; state?: string } = {}
+) {
+    const flowJar = options.flowJar ?? new CookieJar()
+    const open = browserFor(flowJar)
+    const query = new URLSearchParams({
         client_id: clientId,
         code_challenge: challenge,
         code_challenge_method: 'S256',
-        redirect_uri: REDIRECT_URI,
+        redirect_uri: options.redirectUri ?? REDIRECT_URI,
+        resource: `${base}/mcp`,
         response_type: 'code',
-    }).toString()
-    const response = await fetch(url, { redirect: 'manual' })
-    const ownCookie = response.headers.get('set-cookie')!.split(';')[0]!
-    return {
-        browser: (path: string, init: RequestInit = {}) =>
-            fetch(`${base}${path}`, {
-                redirect: 'manual',
-                ...init,
-                headers: {
-                    ...Object.fromEntries(new Headers(init.headers)),
-                    Cookie: ownCookie,
-                },
-            }),
-        pagePath: response.headers.get('location')!,
+        ...(options.state ? { state: options.state } : {}),
+    })
+    let location = `/api/auth/oauth2/authorize?${query}`
+    while (!/^\/connect\/(?!sign-in|start)[^/?]+$/.test(location)) {
+        const response = await open(location)
+        expect(response.status).toBe(302)
+        location =
+            new URL(response.headers.get('location')!, base).pathname +
+            new URL(response.headers.get('location')!, base).search
     }
+    return { browser: open, jar: flowJar, pagePath: location }
 }
 
 describe('claude.ai connect flow', () => {
+    let connectionId: string
     let clientId: string
     let pagePath: string
     let accessToken: string
 
     test('advertises OAuth metadata', async () => {
         const response = await fetch(
-            `${base}/.well-known/oauth-authorization-server`
+            `${base}/.well-known/oauth-authorization-server/api/auth`
         )
         const metadata = (await response.json()) as Record<string, unknown>
         expect(metadata.registration_endpoint).toBeTruthy()
-        expect(metadata.code_challenge_methods_supported).toEqual(['S256'])
+        expect(metadata.code_challenge_methods_supported).toContain('S256')
+
+        const resource = await fetch(
+            `${base}/.well-known/oauth-protected-resource/mcp`
+        )
+        expect(((await resource.json()) as { resource: string }).resource).toBe(
+            `${base}/mcp`
+        )
     })
 
     test('rejects /mcp without a token and points to the metadata', async () => {
@@ -183,34 +270,16 @@ describe('claude.ai connect flow', () => {
     })
 
     test('registers a client dynamically', async () => {
-        const response = await fetch(`${base}/register`, {
-            body: JSON.stringify({
-                client_name: 'Claude',
-                redirect_uris: [REDIRECT_URI],
-                token_endpoint_auth_method: 'none',
-            }),
-            headers: { 'Content-Type': 'application/json' },
-            method: 'POST',
-        })
+        const response = await register('Claude', REDIRECT_URI)
         expect(response.status).toBe(201)
         clientId = ((await response.json()) as { client_id: string }).client_id
     })
 
     test('authorize sends the user to the connect page', async () => {
-        const url = new URL(`${base}/authorize`)
-        url.search = new URLSearchParams({
-            client_id: clientId,
-            code_challenge: challenge,
-            code_challenge_method: 'S256',
-            redirect_uri: REDIRECT_URI,
-            response_type: 'code',
-            state: 'st',
-        }).toString()
-        const response = await fetch(url, { redirect: 'manual' })
-        expect(response.status).toBe(302)
-        pagePath = response.headers.get('location')!
+        pagePath = (await startFlow(clientId, { flowJar: jar, state: 'st' }))
+            .pagePath
         expect(pagePath).toStartWith('/connect/')
-        cookie = response.headers.get('set-cookie')!.split(';')[0]!
+        connectionId = connectionOf(pagePath)
 
         const page = await (await browser(pagePath)).text()
         expect(page).toContain('No account linked yet')
@@ -307,7 +376,7 @@ describe('claude.ai connect flow', () => {
         const state = new URL(link.headers.get('location')!).searchParams.get(
             'state'
         )
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const callback = await browser(
                 `/connect/callback/gitlab/broken.example.com?error=server_error&error_description=db+down&state=${state}`
@@ -324,7 +393,7 @@ describe('claude.ai connect flow', () => {
     })
 
     test('an unexpected error renders a message page and is logged', async () => {
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         const broken = spyOn(store.accounts, 'list').mockImplementation(() => {
             throw new Error('disk I/O error')
         })
@@ -374,7 +443,7 @@ describe('claude.ai connect flow', () => {
         const panel = await (await browser(panelPath)).text()
         expect(panel).toContain("git.example.com isn't set up for sign-in yet")
         expect(panel).toContain(
-            'http://localhost/connect/callback/gitlab/git.example.com'
+            `${base}/connect/callback/gitlab/git.example.com`
         )
 
         const saved = await browser(
@@ -404,13 +473,7 @@ describe('claude.ai connect flow', () => {
         expect(tokenRequests[0]!.get('client_secret')).toBe('company-secret')
         expect(tokenRequests[0]!.get('code_verifier')).toBeTruthy()
         const account = store.accounts
-            .list(
-                store.authorizations.getPending(
-                    pagePath.split('/').pop()!,
-                    cookie.split('=')[1],
-                    Date.now()
-                )!.connectionId
-            )
+            .list(connectionOf(pagePath))
             .find(linked => linked.host === 'git.example.com')
         expect(account?.source).toBe('oauth')
         expect(account?.accessToken).toBe('gitlab-oauth-token')
@@ -490,7 +553,7 @@ describe('claude.ai connect flow', () => {
         )
         const before = tokenRequests.length
 
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         let callback: Response
         try {
             callback = await browser(
@@ -571,7 +634,6 @@ describe('claude.ai connect flow', () => {
     })
 
     test('a run that left accounts out says so on the page', async () => {
-        const connectionId = connectionOf(pagePath)
         store.schedules.markSent(
             connectionId,
             Date.now(),
@@ -607,13 +669,14 @@ describe('claude.ai connect flow', () => {
         expect(location.origin + location.pathname).toBe(REDIRECT_URI)
         expect(location.searchParams.get('state')).toBe('st')
 
-        const token = await fetch(`${base}/token`, {
+        const token = await fetch(`${base}/api/auth/oauth2/token`, {
             body: new URLSearchParams({
                 client_id: clientId,
                 code: location.searchParams.get('code')!,
                 code_verifier: verifier,
                 grant_type: 'authorization_code',
                 redirect_uri: REDIRECT_URI,
+                resource: `${base}/mcp`,
             }).toString(),
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             method: 'POST',
@@ -630,14 +693,13 @@ describe('claude.ai connect flow', () => {
     })
 
     test('lists the three tools with the token', async () => {
-        const response = await rpc(accessToken, {
+        const body = await rpcResult<{
+            result: { tools: { name: string; title?: string }[] }
+        }>(accessToken, {
             id: 2,
             jsonrpc: '2.0',
             method: 'tools/list',
         })
-        const body = (await response.json()) as {
-            result: { tools: { name: string; title?: string }[] }
-        }
         expect(body.result.tools.every(tool => tool.title)).toBe(true)
         expect(body.result.tools.map(tool => tool.name).sort()).toEqual([
             'get_note_instructions',
@@ -647,15 +709,14 @@ describe('claude.ai connect flow', () => {
     })
 
     test('offers the standup prompt', async () => {
-        const response = await rpc(accessToken, {
+        const body = await rpcResult<{
+            result: { messages: { content: { text: string } }[] }
+        }>(accessToken, {
             id: 4,
             jsonrpc: '2.0',
             method: 'prompts/get',
             params: { arguments: { account: 'gitlab' }, name: 'standup' },
         })
-        const body = (await response.json()) as {
-            result: { messages: { content: { text: string } }[] }
-        }
         expect(body.result.messages[0]!.content.text).toContain(
             'get_standup_data'
         )
@@ -663,52 +724,60 @@ describe('claude.ai connect flow', () => {
     })
 
     test('post without a saved webhook explains how to add one', async () => {
-        const response = await rpc(accessToken, {
+        const body = await rpcResult<{
+            result: { content: { text: string }[]; isError: boolean }
+        }>(accessToken, {
             id: 3,
             jsonrpc: '2.0',
             method: 'tools/call',
             params: { arguments: { text: 'hi' }, name: 'post_standup_note' },
         })
-        const body = (await response.json()) as {
-            result: { content: { text: string }[]; isError: boolean }
-        }
         expect(body.result.isError).toBe(true)
         expect(body.result.content[0]!.text).toContain('No webhook is saved')
+    })
+
+    test('another app in the same browser starts without the accounts linked here', async () => {
+        const registered = await register(
+            'Cursor',
+            'cursor://anysphere.cursor-mcp/oauth/callback'
+        )
+        const { client_id } = (await registered.json()) as {
+            client_id: string
+        }
+        const flow = await startFlow(client_id, {
+            flowJar: jar,
+            redirectUri: 'cursor://anysphere.cursor-mcp/oauth/callback',
+        })
+        const page = await (await flow.browser(flow.pagePath)).text()
+        expect(page).toContain('No account linked yet')
+        expect(connectionOf(flow.pagePath)).not.toBe(connectionId)
+    })
+
+    test('a token whose connection is gone is refused so the app signs in again', async () => {
+        store.connections.delete(connectionId)
+        const response = await rpc(accessToken, {
+            id: 5,
+            jsonrpc: '2.0',
+            method: 'tools/list',
+        })
+        expect(response.status).toBe(401)
+        expect(response.headers.get('www-authenticate')).toContain(
+            'invalid_token'
+        )
     })
 })
 
 describe('a client borrowing a trusted name', () => {
     test('is shown as unrecognized with a warning', async () => {
-        const registered = await fetch(`${base}/register`, {
-            body: JSON.stringify({
-                client_name: 'Claude',
-                redirect_uris: ['https://attacker-alpha.example.com/cb'],
-                token_endpoint_auth_method: 'none',
-            }),
-            headers: { 'Content-Type': 'application/json' },
-            method: 'POST',
-        })
+        const attackerRedirect = 'https://attacker-alpha.example.com/cb'
+        const registered = await register('Claude', attackerRedirect)
         const { client_id } = (await registered.json()) as {
             client_id: string
         }
-        const url = new URL(`${base}/authorize`)
-        url.search = new URLSearchParams({
-            client_id,
-            code_challenge: challenge,
-            code_challenge_method: 'S256',
-            redirect_uri: 'https://attacker-alpha.example.com/cb',
-            response_type: 'code',
-        }).toString()
-        const authorized = await fetch(url, { redirect: 'manual' })
-        const page = await (
-            await fetch(`${base}${authorized.headers.get('location')}`, {
-                headers: {
-                    Cookie: authorized.headers
-                        .get('set-cookie')!
-                        .split(';')[0]!,
-                },
-            })
-        ).text()
+        const flow = await startFlow(client_id, {
+            redirectUri: attackerRedirect,
+        })
+        const page = await (await flow.browser(flow.pagePath)).text()
 
         expect(page).toContain('Connect standup-mr to An unrecognized app')
         expect(page).toContain("standup-mr doesn't recognize this app")
@@ -742,13 +811,7 @@ describe('the OAuth token exchange', () => {
             statusText: 'OK',
         } as AxiosResponse<Readable>
         const request = spyOn(axios, 'request').mockResolvedValue(answer)
-        const config: RemoteConfig = {
-            baseUrl: new URL('https://standup.example.com'),
-            blockedAddresses: [],
-            databasePath: ':memory:',
-            encryptionKey: randomBytes(32),
-            port: 0,
-        }
+        const config = settingsFor(new URL('https://standup.example.com'))
         const tokens = new Store(':memory:', config.encryptionKey)
         try {
             const { upstream } = createServices(config, tokens, {
@@ -778,27 +841,13 @@ describe('the OAuth token exchange', () => {
 })
 
 describe('/health', () => {
-    const config: RemoteConfig = {
-        baseUrl: new URL('http://localhost'),
-        blockedAddresses: [],
-        databasePath: ':memory:',
-        encryptionKey: randomBytes(32),
-        port: 0,
-    }
+    const config = settingsFor(new URL('http://localhost'))
 
     async function health(target: Store) {
-        const app = createApp(config, target)
-        const listening = await new Promise<Server>(resolve => {
-            const started = app.listen(0, () => resolve(started))
-        })
-        const address = listening.address()
-        const port = typeof address === 'object' ? address?.port : 0
-        try {
-            const response = await fetch(`http://127.0.0.1:${port}/health`)
-            return { body: await response.json(), status: response.status }
-        } finally {
-            listening.close()
-        }
+        const response = await createApp(config, target, auth).request(
+            '/health'
+        )
+        return { body: await response.json(), status: response.status }
     }
 
     test('answers ok when the database can be read', async () => {
@@ -810,7 +859,7 @@ describe('/health', () => {
     test('answers 503 and logs the cause when the database cannot be read', async () => {
         const closed = new Store(':memory:', config.encryptionKey)
         closed.close()
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             expect(await health(closed)).toEqual({
                 body: { ok: false },
@@ -828,7 +877,7 @@ describe('/health', () => {
     test('answers 503 when the schema is behind the code', async () => {
         const { db, store: behind } = openStoreOnDisk()
         db.run(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             expect(await health(behind)).toEqual({
                 body: { ok: false },

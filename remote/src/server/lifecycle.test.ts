@@ -1,40 +1,34 @@
-import type { Server } from 'node:http'
-
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
-import express from 'express'
-import { createServer } from 'node:http'
-import { connect } from 'node:net'
 
+import { logger } from '../logger/logger'
 import { listen, shutdown } from './lifecycle'
 
-const servers: Server[] = []
+const servers: ReturnType<typeof Bun.serve>[] = []
 
-afterEach(() => {
-    for (const server of servers.splice(0)) {
-        server.closeAllConnections()
-        server.close()
-    }
+afterEach(async () => {
+    for (const server of servers.splice(0)) await server.stop(true)
 })
 
-function occupiedPort(): Promise<number> {
-    const holder = createServer()
-    servers.push(holder)
-    return new Promise(resolve => {
-        holder.listen(0, () => {
-            const address = holder.address()
-            resolve(typeof address === 'object' && address ? address.port : 0)
-        })
-    })
+function started() {
+    const server = Bun.serve({ fetch: () => new Response('ok'), port: 0 })
+    servers.push(server)
+    return server
 }
 
 describe('listen', () => {
-    test('exits with 1 when the port cannot be bound', async () => {
-        const port = await occupiedPort()
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+    test('exits with 1 when the port cannot be bound', () => {
+        const { port } = started()
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
-            const code = await new Promise<number>(resolve => {
-                servers.push(listen(express(), port, resolve))
-            })
+            let code: number | undefined
+            const server = listen(
+                () => new Response('ok'),
+                Number(port),
+                exit => {
+                    code = exit
+                }
+            )
+            expect(server).toBeUndefined()
             expect(code).toBe(1)
             expect(String(logged.mock.calls[0])).toContain(String(port))
         } finally {
@@ -44,17 +38,8 @@ describe('listen', () => {
 })
 
 describe('shutdown', () => {
-    function started(): Promise<Server> {
-        return new Promise(resolve => {
-            const server = express().listen(0, '127.0.0.1', () =>
-                resolve(server)
-            )
-            servers.push(server)
-        })
-    }
-
     test('stops the scheduler, closes the server and the store, exits 0', async () => {
-        const server = await started()
+        const server = started()
         const order: string[] = []
         const code = await new Promise<number>(resolve => {
             void shutdown({
@@ -69,25 +54,19 @@ describe('shutdown', () => {
         })
         expect(code).toBe(0)
         expect(order).toEqual(['scheduler', 'store'])
-        expect(server.listening).toBe(false)
+        expect(
+            await fetch(`http://127.0.0.1:${server.port}/`).catch(() => null)
+        ).toBeNull()
     })
 
     test('forces the exit when closing hangs', async () => {
-        const server = await started()
-        const address = server.address()
-
-        const socket = connect(
-            typeof address === 'object' && address ? address.port : 0,
-            '127.0.0.1'
-        )
-        await new Promise(resolve => socket.on('connect', resolve))
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const code = await new Promise<number>(resolve => {
                 void shutdown({
                     closeStore: () => {},
                     exit: resolve,
-                    server,
+                    server: started(),
                     stopScheduler: () => new Promise<void>(() => {}),
                     timeoutMs: 50,
                 })
@@ -95,13 +74,11 @@ describe('shutdown', () => {
             expect(code).toBe(1)
         } finally {
             logged.mockRestore()
-            socket.destroy()
         }
     })
 
     test('exits 1 and logs when a step of the shutdown throws', async () => {
-        const server = await started()
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const code = await new Promise<number>(resolve => {
                 void shutdown({
@@ -109,7 +86,7 @@ describe('shutdown', () => {
                         throw new Error('database is locked')
                     },
                     exit: resolve,
-                    server,
+                    server: started(),
                     stopScheduler: async () => {},
                     timeoutMs: 1_000,
                 })

@@ -55,8 +55,15 @@ export function createConnectRouter(deps: ConnectDeps): Hono {
     router.post('/consent', decideConsent(deps))
     router.get('/callback/:kind/:host?', finishUpstreamLogin(deps, cookieName))
     router.get('/:pendingId', pending(showPage(deps)))
-    router.get('/:pendingId/link/:kind/:host?', pending(startUpstreamLogin(deps)))
-    router.post('/:pendingId/self-hosted', tokenLimit, pending(chooseHost(deps)))
+    router.get(
+        '/:pendingId/link/:kind/:host?',
+        pending(startUpstreamLogin(deps))
+    )
+    router.post(
+        '/:pendingId/self-hosted',
+        tokenLimit,
+        pending(chooseHost(deps))
+    )
     router.post(
         '/:pendingId/instances',
         tokenLimit,
@@ -83,8 +90,7 @@ export function createConnectRouter(deps: ConnectDeps): Hono {
 
 const handleError: ErrorHandler = (error, c) => {
     logger.error(
-        { err: errorDetail(error), method: c.req.method, path: c.req.routePath },
-        'connect page failed'
+        `connect ${c.req.method} ${c.req.routePath}: ${errorDetail(error)}`
     )
     return c.html(
         renderMessagePage(

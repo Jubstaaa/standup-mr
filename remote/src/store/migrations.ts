@@ -132,6 +132,7 @@ CREATE TABLE pending (
     browser_hash TEXT NOT NULL,
     connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
     oauth_query TEXT NOT NULL,
+    finished_redirect TEXT,
     upstream_state TEXT,
     upstream_return TEXT,
     created_at INTEGER NOT NULL

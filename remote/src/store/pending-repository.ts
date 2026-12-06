@@ -13,6 +13,7 @@ interface PendingRow {
     browser_hash: string
     connection_id: string
     created_at: number
+    finished_redirect: null | string
     oauth_query: string
     upstream_return: null | string
 }
@@ -46,15 +47,16 @@ export class PendingRepository {
         return {
             connectionId: input.connectionId,
             createdAt: now,
+            finishedRedirect: null,
             id: input.pendingId,
             oauthQuery: input.oauthQuery,
         }
     }
 
-    delete(pending: PendingConnect): void {
+    finish(pending: PendingConnect, redirect: string): void {
         this.db
-            .query('DELETE FROM pending WHERE id = ?')
-            .run(hashToken(pending.id))
+            .query('UPDATE pending SET finished_redirect = ? WHERE id = ?')
+            .run(seal(this.key, redirect), hashToken(pending.id))
     }
 
     get(
@@ -130,6 +132,9 @@ export class PendingRepository {
         return {
             connectionId: row.connection_id,
             createdAt: row.created_at,
+            finishedRedirect: row.finished_redirect
+                ? open(this.key, row.finished_redirect)
+                : null,
             id: pendingId,
             oauthQuery: row.oauth_query,
         }

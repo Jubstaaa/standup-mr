@@ -65,12 +65,7 @@ export function startUpstreamLogin(deps: ConnectDeps): PendingHandler {
         if (!app) return c.redirect(pageUrl(pending.id))
         const state = randomToken()
         const codeVerifier = randomToken()
-        deps.store.pending.setUpstreamLogin(
-            pending,
-            state,
-            codeVerifier,
-            app
-        )
+        deps.store.pending.setUpstreamLogin(pending, state, codeVerifier, app)
         return c.redirect(
             await deps.upstream.authorizationUrl(app, state, codeVerifier)
         )
@@ -148,7 +143,7 @@ function resolveCallbackLogin(
             `upstream callback for ${route.kind} ${route.host} came back for a login started with ${login.kind} ${login.host}; refused`
         )
     }
-    if (!isSameApp || !app) return undefined
+    if (!isSameApp || !app || login.pending.finishedRedirect) return undefined
     return { app, login, state }
 }
 

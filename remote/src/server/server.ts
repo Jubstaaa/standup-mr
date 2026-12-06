@@ -1,10 +1,15 @@
 import type { FetchLike } from '@standup/remote-api'
 
 import { requireMcpAuth } from '@better-auth/mcp'
-import { createMcpHandler } from '@modelcontextprotocol/server'
+import {
+    bearerAuthChallengeResponse,
+    createMcpHandler,
+    getOAuthProtectedResourceMetadataUrl,
+    OAuthError,
+    OAuthErrorCode,
+} from '@modelcontextprotocol/server'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { serveStatic } from 'hono/bun'
 import { secureHeaders } from 'hono/secure-headers'
 import { rateLimiter } from 'hono-rate-limiter'
 import { fileURLToPath } from 'node:url'
@@ -17,6 +22,7 @@ import type { Store } from '../store/store'
 import type { Upstream } from '../upstream/upstream'
 
 import { createTokenRefresher } from '../accounts/accounts'
+import { connectionIdFor } from '../auth/auth'
 import { AUTH_BASE_PATH } from '../auth/auth.constants'
 import { createConnectRouter } from '../connect/connect'
 import { renderLandingPage } from '../connect/connect-page'
@@ -138,42 +144,59 @@ function mountIcons(app: Hono): void {
     for (const [route, file] of Object.entries(ICON_ROUTES)) {
         app.get(
             route,
-            serveStatic({
-                onFound: (_path, c) => {
-                    c.header(
-                        'Cache-Control',
-                        `public, max-age=${ICON_CACHE_SECONDS}`
-                    )
-                },
-                path: `${ASSETS_DIR}${file}`,
-            })
+            () =>
+                new Response(Bun.file(`${ASSETS_DIR}${file}`), {
+                    headers: {
+                        'Cache-Control': `public, max-age=${ICON_CACHE_SECONDS}`,
+                    },
+                })
         )
     }
 }
 
 function mountMcp(app: Hono, { auth, mcpUrl, services, store }: McpMount) {
     const { fetchImpl, freshAccessToken, now } = services
-    const mcp = createMcpHandler(ctx => {
-        const connectionId = ctx.authInfo?.extra?.connectionId
-        if (typeof connectionId !== 'string') {
-            throw new Error('The MCP request reached the server without a connection.')
-        }
-        return createRemoteServer({
-            connectionId,
-            fetchImpl,
-            freshAccessToken,
-            now,
-            store,
-        })
-    }, {
-        onerror: error => {
-            logger.error({ err: errorMessage(error) }, 'MCP request failed')
+    const mcp = createMcpHandler(
+        ctx => {
+            const connectionId = ctx.authInfo?.extra?.connectionId
+            if (typeof connectionId !== 'string') {
+                throw new Error(
+                    'The MCP request reached the server without a connection.'
+                )
+            }
+            return createRemoteServer({
+                connectionId,
+                fetchImpl,
+                freshAccessToken,
+                now,
+                store,
+            })
         },
-    })
+        {
+            onerror: error => {
+                logger.error(`MCP request failed: ${errorMessage(error)}`)
+            },
+        }
+    )
     const serve = requireMcpAuth(
         auth,
         (request, claims) => {
-            const connectionId = claims.sub ?? ''
+            const connectionId = connectionIdFor(
+                claims.sub ?? '',
+                String(claims.azp ?? '')
+            )
+            if (!store.connections.isActive(connectionId)) {
+                return bearerAuthChallengeResponse(
+                    new OAuthError(
+                        OAuthErrorCode.InvalidToken,
+                        'The connection behind this token no longer exists.'
+                    ),
+                    {
+                        resourceMetadataUrl:
+                            getOAuthProtectedResourceMetadataUrl(mcpUrl),
+                    }
+                )
+            }
             store.connections.touch(connectionId, now())
             return mcp.fetch(request, {
                 authInfo: {
@@ -217,7 +240,7 @@ function mountPublicPages(app: Hono, store: Store, mcpUrl: URL): void {
             store.ping()
             return c.json({ ok: true })
         } catch (cause) {
-            logger.error({ err: errorMessage(cause) }, 'health check failed')
+            logger.error(`health check failed: ${errorMessage(cause)}`)
             return c.json({ ok: false }, 503)
         }
     })

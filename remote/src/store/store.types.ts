@@ -19,6 +19,7 @@ export interface NewPending {
 export interface PendingConnect {
     connectionId: string
     createdAt: number
+    finishedRedirect: null | string
     id: string
     oauthQuery: string
 }

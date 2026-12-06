@@ -74,6 +74,8 @@ export function withPending(
             deps.now()
         )
         if (!pending) return sendExpired(c)
+        if (pending.finishedRedirect)
+            return c.redirect(pending.finishedRedirect)
         return handler(pending, c, await readForm(c))
     }
 }

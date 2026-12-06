@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { migrate, MIGRATIONS, schemaVersion } from './migrations'
+import { logger } from '../logger/logger'
 
 function tables(db: Database): string[] {
     return db
@@ -15,6 +16,8 @@ function tables(db: Database): string[] {
         .map(row => row.name)
 }
 
+const BEFORE_CLEAN_START = MIGRATIONS.slice(0, -1)
+
 describe('migrate', () => {
     test('brings a fresh database to the latest version', () => {
         const db = new Database(':memory:')
@@ -22,14 +25,11 @@ describe('migrate', () => {
         expect(schemaVersion(db)).toBe(MIGRATIONS.length)
         expect(tables(db)).toEqual([
             'accounts',
-            'clients',
-            'codes',
             'connection_instances',
             'connections',
             'instances',
             'pending',
             'schedules',
-            'tokens',
         ])
     })
 
@@ -43,9 +43,9 @@ describe('migrate', () => {
         ).run('live', 1, 2)
         expect(schemaVersion(db)).toBe(0)
 
-        migrate(db, MIGRATIONS)
+        migrate(db, BEFORE_CLEAN_START)
 
-        expect(schemaVersion(db)).toBe(MIGRATIONS.length)
+        expect(schemaVersion(db)).toBe(BEFORE_CLEAN_START.length)
         expect(
             db.query<{ id: string }, []>('SELECT id FROM connections').all()
         ).toEqual([{ id: 'live' }])
@@ -157,9 +157,9 @@ describe('migrate', () => {
                    ('gitlab', 'unused.example.com', 'idle', 'sealed', 1, NULL);
         `)
 
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
-            migrate(db, MIGRATIONS)
+            migrate(db, BEFORE_CLEAN_START)
             expect(String(logged.mock.calls[0])).toContain(
                 '1 self-hosted OAuth app(s) nobody had signed in with'
             )
@@ -194,6 +194,34 @@ describe('migrate', () => {
         expect(db.query('SELECT COUNT(*) AS n FROM instances').get()).toEqual({
             n: 2,
         })
+    })
+
+    test('the clean start drops the old sign-in tables and every connection, keeping instances', () => {
+        const db = new Database(':memory:')
+        migrate(db, BEFORE_CLEAN_START)
+        db.run(`
+            INSERT INTO connections (id, created_at, last_used_at) VALUES ('old', 1, 1);
+            INSERT INTO accounts (id, connection_id, provider, host, username, source, access_token)
+            VALUES ('a', 'old', 'github', 'github.com', 'ilker', 'oauth', 't');
+            INSERT INTO instances (kind, host, client_id, client_secret, created_at)
+            VALUES ('gitlab', 'git.example.com', 'kept', 'sealed', 1);
+        `)
+
+        migrate(db, MIGRATIONS)
+
+        expect(tables(db)).not.toContain('tokens')
+        expect(tables(db)).not.toContain('clients')
+        expect(db.query('SELECT COUNT(*) AS n FROM connections').get()).toEqual(
+            {
+                n: 0,
+            }
+        )
+        expect(db.query('SELECT COUNT(*) AS n FROM accounts').get()).toEqual({
+            n: 0,
+        })
+        expect(db.query('SELECT client_id FROM instances').all()).toEqual([
+            { client_id: 'kept' },
+        ])
     })
 
     test('does not check references when no migration ran', () => {

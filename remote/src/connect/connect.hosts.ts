@@ -53,7 +53,9 @@ export function chooseHost(deps: ConnectDeps): PendingHandler {
             await deps.hostCheck(host)
             return c.redirect(pageUrl(pending.id, { host, provider }))
         } catch (error) {
-            return c.redirect(pageUrl(pending.id, { error: hostErrorCode(error) }))
+            return c.redirect(
+                pageUrl(pending.id, { error: hostErrorCode(error) })
+            )
         }
     }
 }
@@ -89,6 +91,8 @@ export function registerInstance(deps: ConnectDeps): PendingHandler {
         if (!saved) {
             return refuse('instance-locked')
         }
-        return c.redirect(`${pageUrl(pending.id)}/link/${appPath(provider, host)}`)
+        return c.redirect(
+            `${pageUrl(pending.id)}/link/${appPath(provider, host)}`
+        )
     }
 }

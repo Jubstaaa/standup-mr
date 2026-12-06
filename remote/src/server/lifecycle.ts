@@ -33,7 +33,9 @@ export function listen(
 
 export async function shutdown(deps: ShutdownDeps): Promise<void> {
     const forced = setTimeout(() => {
-        logger.error(`shutdown did not finish within ${deps.timeoutMs} ms; exiting`)
+        logger.error(
+            `shutdown did not finish within ${deps.timeoutMs} ms; exiting`
+        )
         deps.exit(1)
     }, deps.timeoutMs)
     forced.unref()

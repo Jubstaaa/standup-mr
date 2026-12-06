@@ -72,7 +72,7 @@ export async function signInAnonymously(
             body: JSON.stringify({ oauth_query: oauthQuery }),
             headers: {
                 'content-type': 'application/json',
-                origin: new URL(baseURL).origin,
+                'origin': new URL(baseURL).origin,
             },
             method: 'POST',
         })

@@ -9,6 +9,7 @@ import type { Account } from './accounts.types'
 import { Store } from '../store/store'
 import { startConnection } from '../store/store.fixtures'
 import { AccountError, createTokenRefresher, pickAccount } from './accounts'
+import { logger } from '../logger/logger'
 
 function account(overrides: Partial<Account>): Account {
     return {
@@ -204,7 +205,7 @@ describe('createTokenRefresher', () => {
             refreshResult = async () => {
                 throw refused(code, status)
             }
-            const logged = spyOn(console, 'error').mockImplementation(() => {})
+            const logged = spyOn(logger, 'error').mockImplementation(() => {})
             try {
                 const fresh = createTokenRefresher(upstream(), store.accounts)
                 const error = await fresh(linked, 9_999_000).catch(
@@ -227,7 +228,7 @@ describe('createTokenRefresher', () => {
             refreshResult = async () => {
                 throw refused(code, status)
             }
-            const logged = spyOn(console, 'error').mockImplementation(() => {})
+            const logged = spyOn(logger, 'error').mockImplementation(() => {})
             try {
                 const fresh = createTokenRefresher(upstream(), store.accounts)
                 const error = await fresh(linked, 9_999_000).catch(
@@ -246,7 +247,7 @@ describe('createTokenRefresher', () => {
             store.accounts.remove(linked.connectionId, linked.id)
             return { accessToken: 'new', expiresAt: 1, refreshToken: 'r2' }
         }
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const fresh = createTokenRefresher(upstream(), store.accounts)
             const error = await fresh(linked, 9_999_000).catch(
@@ -288,7 +289,7 @@ describe('createTokenRefresher', () => {
         refreshResult = async () => {
             throw new Error('ECONNRESET')
         }
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const fresh = createTokenRefresher(upstream(), store.accounts)
             await expect(fresh(linked, 9_999_000)).rejects.toThrow()
@@ -308,7 +309,7 @@ describe('createTokenRefresher', () => {
         refreshResult = async () => {
             throw new Error('ECONNRESET')
         }
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const fresh = createTokenRefresher(upstream(), store.accounts)
             const error = await fresh(linked, 9_999_000).catch(
@@ -332,7 +333,7 @@ describe('createTokenRefresher', () => {
         refreshResult = async () => {
             throw refused('bad_refresh_token', 401)
         }
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const fresh = createTokenRefresher(upstream(), store.accounts)
             await expect(fresh(linked, 9_999_000)).rejects.toThrow()

@@ -1,18 +1,12 @@
-import type { Request } from 'express'
-
 import { describe, expect, it } from 'bun:test'
+import { Hono } from 'hono'
 
-import type { PendingAuthorization } from '../store/store.types'
+import { pageMessages, pageUrl, setupUrl } from './connect.urls'
 
-import {
-    pageMessages,
-    pageUrl,
-    redirectToClient,
-    setupUrl,
-} from './connect.urls'
-
-function requestWith(query: Record<string, unknown>): Request {
-    return { query } as unknown as Request
+async function messagesFor(query: Record<string, string>) {
+    const app = new Hono().get('/', c => c.json(pageMessages(c)))
+    const response = await app.request(`/?${new URLSearchParams(query)}`)
+    return (await response.json()) as { error?: string; notice?: string }
 }
 
 describe('pageUrl', () => {
@@ -36,19 +30,6 @@ describe('pageUrl', () => {
     })
 })
 
-describe('redirectToClient', () => {
-    it('adds the params and the stored state to the client redirect', () => {
-        const pending = {
-            redirectUri: 'https://client.example/cb?keep=1',
-            state: 'st',
-        } as PendingAuthorization
-
-        expect(redirectToClient(pending, { code: 'c1' })).toBe(
-            'https://client.example/cb?keep=1&code=c1&state=st'
-        )
-    })
-})
-
 describe('setupUrl', () => {
     it('points at each provider settings page', () => {
         expect(setupUrl('github', 'github.com')).toBe(
@@ -61,19 +42,17 @@ describe('setupUrl', () => {
 })
 
 describe('pageMessages', () => {
-    it('ignores prototype keys and unknown codes', () => {
-        expect(pageMessages(requestWith({ error: 'constructor' }))).toEqual({})
-        expect(pageMessages(requestWith({ notice: 'nope' }))).toEqual({})
+    it('ignores prototype keys and unknown codes', async () => {
+        expect(await messagesFor({ error: 'constructor' })).toEqual({})
+        expect(await messagesFor({ notice: 'nope' })).toEqual({})
     })
 
-    it('fills the host into an error message', () => {
-        const { error } = pageMessages(
-            requestWith({
-                error: 'instance-built-in',
-                host: 'gitlab.com',
-                provider: 'gitlab',
-            })
-        )
+    it('fills the host into an error message', async () => {
+        const { error } = await messagesFor({
+            error: 'instance-built-in',
+            host: 'gitlab.com',
+            provider: 'gitlab',
+        })
 
         expect(error).toContain('gitlab.com')
         expect(error).not.toContain('{host}')
