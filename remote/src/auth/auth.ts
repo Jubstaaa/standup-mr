@@ -8,6 +8,7 @@ import { anonymous, jwt } from 'better-auth/plugins'
 import {
     ACCESS_TOKEN_TTL_SECONDS,
     AUTH_BASE_PATH,
+    CLIENT_IP_HEADER,
     CONNECT_SIGN_IN_PATH,
     CONNECT_START_PATH,
     CONSENT_PATH,
@@ -29,6 +30,9 @@ export function connectionIdFor(userId: string, clientId: string): string {
 
 export function createAuth({ baseUrl, database, mcpUrl, secret }: AuthOptions) {
     return betterAuth({
+        advanced: {
+            ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
+        },
         basePath: AUTH_BASE_PATH,
         baseURL: baseUrl.origin,
         database,
