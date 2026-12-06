@@ -55,7 +55,7 @@ jobs:
                   labels: ${{ steps.meta.outputs.labels }}
                   build-args: APT_REFRESH=${{ steps.day.outputs.date }}
                   cache-from: type=gha
-                  cache-to: type=gha,mode=max
+                  cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
             - uses: Jubstaaa/deploy-actions/image-scan@c1e9773e588c3ab0488d8118cfce3474cd0d54d2 # v4.0.0
               with:
                   image: ${{ env.IMAGE }}:candidate
