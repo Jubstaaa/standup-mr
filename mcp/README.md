@@ -72,3 +72,69 @@ fallback, but do not rely on that inside a container.
 The tool returns data only. Ask your client to write the note, or install the
 Claude Code plugin (`/plugin install standup@standup-mr`), which carries the
 note-writing rules.
+
+## Cursor, Codex and other clients
+
+If you're not using Claude Code, wire up the MCP server for live data and
+paste in the note-writing rules separately.
+
+**Cursor** — add to `~/.cursor/mcp.json` (global) or `.cursor/mcp.json`
+(project-local):
+
+```json
+{
+    "mcpServers": {
+        "standup": {
+            "command": "npx",
+            "args": ["-y", "standup-mr", "mcp"],
+            "env": {
+                "GITHUB_TOKEN": "ghp_..."
+            }
+        }
+    }
+}
+```
+
+**Codex** — add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.standup]
+command = "npx"
+args = ["-y", "standup-mr", "mcp"]
+
+[mcp_servers.standup.env]
+GITHUB_TOKEN = "ghp_..."
+```
+
+The exact config key and file path are version-dependent for both clients —
+if a snippet above doesn't work, check [Cursor's MCP
+docs](https://docs.cursor.com/context/mcp) or Codex's own config
+documentation for the current format rather than trusting this file blindly.
+
+## Tools
+
+| Tool                    | What it does                                                                                 |
+| ----------------------- | -------------------------------------------------------------------------------------------- |
+| `get_standup_data`      | Reads the provider and returns the report as JSON. Optional `provider`, `host`, `lang`.      |
+| `get_note_instructions` | Returns the note-writing rules, so the assistant can write the note the way the skill would. |
+| `post_standup_note`     | Posts a finished note to a Slack, Discord or Google Chat webhook.                            |
+
+## Posting a note
+
+`post_standup_note` reads the webhook URL from `STANDUP_WEBHOOK_URL` and never
+takes it as an argument — anyone holding that URL can post to the channel, so
+it belongs with the tokens, not in a transcript. The payload shape is inferred
+from the URL: an https webhook path on hooks.slack.com, chat.googleapis.com or
+discord.com, with no credentials or custom port. Any other URL needs `kind`.
+
+Three shapes are implemented: `slack` and `google-chat` both post `{"text"}`,
+`discord` posts `{"content"}`.
+
+Slack and Google Chat do not render standard Markdown, so the note is rewritten
+on the way out: `**bold**` becomes `*bold*` and a `##` heading becomes a bold
+line. Inline code, fenced blocks and their contents are left alone. Discord
+speaks Markdown natively and is sent untouched. Mentions are neutralised on
+every kind, so a merge request title holding `<!channel>`, `<@U1>` or
+`<users/all>` cannot ping anyone. Anything else that accepts a Slack-shaped body —
+Mattermost, Rocket.Chat, an n8n or Zapier endpoint — works today by passing
+`kind: "slack"`, or `--slack URL` on the CLI.
