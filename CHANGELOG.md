@@ -4,6 +4,18 @@ All notable changes to standup-mr are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0](https://github.com/Jubstaaa/standup-mr/compare/v1.2.3...v1.3.0) (2026-12-06)
+
+
+### Features
+
+* MCP SDK v2, Hono and Better Auth for the remote connector ([#123](https://github.com/Jubstaaa/standup-mr/issues/123)) ([a78bc12](https://github.com/Jubstaaa/standup-mr/commit/a78bc12abdd30715dc8a1f074ad6589d5cfc5718))
+
+
+### Bug Fixes
+
+* **remote:** give Better Auth the client IP from cf-connecting-ip ([#125](https://github.com/Jubstaaa/standup-mr/issues/125)) ([a746957](https://github.com/Jubstaaa/standup-mr/commit/a74695759bc6b63485abe800b9bfa881c67d1f0b))
+
 ## [1.2.3](https://github.com/Jubstaaa/standup-mr/compare/v1.2.2...v1.2.3) (2026-12-05)
 
 
