@@ -1,7 +1,7 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import type { McpServer } from '@modelcontextprotocol/server'
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { Client } from '@modelcontextprotocol/client'
+import { InMemoryTransport } from '@modelcontextprotocol/server'
 import { createTokenRefresher } from '@remote/accounts/accounts'
 import { Store } from '@remote/store/store'
 import { createRemoteServer } from '@remote/tools/tools'
@@ -21,7 +21,7 @@ async function clientSurface(server: McpServer) {
     const { prompts } = await client.listPrompts()
     await client.close()
 
-    return {
+    const surface = {
         prompts,
         tools: tools
             .map(tool => ({
@@ -36,6 +36,7 @@ async function clientSurface(server: McpServer) {
             }))
             .sort((a, b) => a.name.localeCompare(b.name)),
     }
+    return JSON.parse(JSON.stringify(surface)) as unknown
 }
 
 test('the local stdio server shows clients the same surface', async () => {

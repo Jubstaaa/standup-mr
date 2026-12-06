@@ -1,12 +1,12 @@
 import type { FetchLike } from '@standup/remote-api'
 import type { Express } from 'express'
 
-import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js'
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node'
 import {
     getOAuthProtectedResourceMetadataUrl,
     mcpAuthRouter,
-} from '@modelcontextprotocol/sdk/server/auth/router.js'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+    requireBearerAuth,
+} from '@modelcontextprotocol/server-legacy/auth'
 import express from 'express'
 import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
@@ -180,7 +180,7 @@ function mountMcp(
                 now,
                 store,
             })
-            const transport = new StreamableHTTPServerTransport({
+            const transport = new NodeStreamableHTTPServerTransport({
                 enableJsonResponse: true,
             })
             res.on('close', () => {

@@ -6,7 +6,9 @@
         "start": "bun src/index.ts"
     },
     "dependencies": {
-        "@modelcontextprotocol/sdk": "^1.32.1",
+        "@modelcontextprotocol/node": "^2.1.2",
+        "@modelcontextprotocol/server": "^2.4.0",
+        "@modelcontextprotocol/server-legacy": "^2.4.0",
         "axios": "^1.20.0",
         "cookie-parser": "^1.4.7",
         "croner": "^11.0.0",

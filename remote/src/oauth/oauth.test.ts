@@ -1,4 +1,4 @@
-import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js'
+import type { OAuthClientInformationFull } from '@modelcontextprotocol/server'
 import type { Response } from 'express'
 
 import { beforeEach, describe, expect, test } from 'bun:test'

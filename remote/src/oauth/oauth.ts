@@ -1,14 +1,14 @@
-import type { OAuthRegisteredClientsStore } from '@modelcontextprotocol/sdk/server/auth/clients.js'
 import type {
-    AuthorizationParams,
-    OAuthServerProvider,
-} from '@modelcontextprotocol/sdk/server/auth/provider.js'
-import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js'
-import type {
+    AuthInfo,
     OAuthClientInformationFull,
     OAuthTokenRevocationRequest,
     OAuthTokens,
-} from '@modelcontextprotocol/sdk/shared/auth.js'
+} from '@modelcontextprotocol/server'
+import type {
+    AuthorizationParams,
+    OAuthRegisteredClientsStore,
+    OAuthServerProvider,
+} from '@modelcontextprotocol/server-legacy/auth'
 import type { Response } from 'express'
 
 import {
@@ -16,7 +16,7 @@ import {
     InvalidGrantError,
     InvalidTargetError,
     InvalidTokenError,
-} from '@modelcontextprotocol/sdk/server/auth/errors.js'
+} from '@modelcontextprotocol/server-legacy/auth'
 import { randomUUID } from 'node:crypto'
 
 import type { Store } from '../store/store'
