@@ -1,7 +1,6 @@
 import type { ProviderKind } from '@standup/remote-api'
-import type { Request, Response } from 'express'
+import type { Context } from 'hono'
 
-import type { PendingAuthorization } from '../store/store.types'
 import type { ConnectErrorCode, ConnectNoticeCode } from './connect.constants'
 
 import { renderMessagePage } from './connect-page'
@@ -20,15 +19,15 @@ export interface PageParams {
     provider?: ProviderKind
 }
 
-export function pageMessages(req: Request): {
+export function pageMessages(c: Context): {
     error?: string
     notice?: string
 } {
-    const error = query(req, 'error')
-    const notice = query(req, 'notice')
-    const provider = query(req, 'provider')
+    const error = query(c, 'error')
+    const notice = query(c, 'notice')
+    const provider = query(c, 'provider')
     const host =
-        chosenHost(req)?.host ??
+        chosenHost(c)?.host ??
         (isProviderKind(provider) ? defaultHost(provider) : 'that host')
     return {
         ...(isKey(CONNECT_ERRORS, error)
@@ -56,24 +55,13 @@ export function pageUrl(pendingId: string, params: PageParams = {}): string {
     return `${search ? `${base}?${search}` : base}${anchor}`
 }
 
-export function redirectToClient(
-    pending: PendingAuthorization,
-    params: Record<string, string>
-): string {
-    const target = new URL(pending.redirectUri)
-    for (const [name, value] of Object.entries(params)) {
-        target.searchParams.set(name, value)
-    }
-    if (pending.state) target.searchParams.set('state', pending.state)
-    return target.href
-}
-
-export function sendExpired(res: Response): void {
-    res.status(410).send(
+export function sendExpired(c: Context): Response {
+    return c.html(
         renderMessagePage(
             'This link has expired',
             'Connect links work once, for 15 minutes, and only in the browser that started them. Go back to your app and connect again.'
-        )
+        ),
+        410
     )
 }
 

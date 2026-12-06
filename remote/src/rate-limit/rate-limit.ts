@@ -1,9 +1,21 @@
-import type { Request } from 'express'
+import type { Context } from 'hono'
 
-import { ipKeyGenerator } from 'express-rate-limit'
+import { getConnInfo } from 'hono/bun'
+import ipaddr from 'ipaddr.js'
 
-export function clientKey(req: Request): string {
-    const header = req.headers['cf-connecting-ip']
-    const ip = (Array.isArray(header) ? header[0] : header) ?? req.ip ?? ''
-    return ipKeyGenerator(ip)
+const IPV6_SUBNET_BITS = 56
+
+export function clientKey(c: Context): string {
+    const forwarded = c.req.header('cf-connecting-ip')
+    return subnetKey(forwarded ?? getConnInfo(c).remote.address ?? '')
+}
+
+export function subnetKey(ip: string): string {
+    if (!ipaddr.isValid(ip)) return ip
+    const address = ipaddr.process(ip)
+    if (address.kind() === 'ipv4') return address.toString()
+    const network = ipaddr.IPv6.networkAddressFromCIDR(
+        `${address.toString()}/${IPV6_SUBNET_BITS}`
+    )
+    return `${network.toString()}/${IPV6_SUBNET_BITS}`
 }

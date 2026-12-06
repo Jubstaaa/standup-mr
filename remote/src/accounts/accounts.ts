@@ -12,6 +12,7 @@ import type { Account } from './accounts.types'
 
 import { errorDetail } from '../errors/errors'
 import { REFRESH_CLAIM_MS, REFRESH_MARGIN_MS } from './accounts.constants'
+import { logger } from '../logger/logger'
 
 export type TokenRefresher = ReturnType<typeof createTokenRefresher>
 
@@ -55,7 +56,7 @@ export function createTokenRefresher(
                 cause instanceof oauth.ResponseBodyError
                     ? ` (${cause.error}, HTTP ${cause.status})`
                     : ''
-            console.error(
+            logger.error(
                 `token renewal failed for ${describeAccount(account)}: ${errorDetail(cause)}${refusal}`
             )
             throw refreshFailure(account, cause)
@@ -64,7 +65,7 @@ export function createTokenRefresher(
         try {
             accounts.updateTokens(account.id, tokens)
         } catch (cause) {
-            console.error(
+            logger.error(
                 `renewed tokens for ${describeAccount(account)} could not be saved: ${errorDetail(cause)}`
             )
             throw new AccountError(

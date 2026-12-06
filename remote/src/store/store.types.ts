@@ -1,16 +1,6 @@
 import type { WebhookKind } from '@standup/remote-api'
 import type { ProviderKind } from '@standup/remote-api'
 
-export interface AuthCode {
-    clientId: string
-    codeChallenge: string
-    connectionId: string
-    expiresAt: number
-    redirectUri: string
-    resource: null | string
-    scopes: string[]
-}
-
 export interface Instance {
     clientId: string
     clientSecret: string
@@ -21,26 +11,16 @@ export interface Instance {
 
 export interface NewPending {
     browserSecret: string
-    clientId: string
-    codeChallenge: string
+    connectionId: string
+    oauthQuery: string
     pendingId: string
-    redirectUri: string
-    resource: null | string
-    scopes: string[]
-    state: null | string
 }
 
-export interface PendingAuthorization {
-    clientId: string
-    codeChallenge: string
+export interface PendingConnect {
     connectionId: string
     createdAt: number
-    finishedRedirect: null | string
     id: string
-    redirectUri: string
-    resource: null | string
-    scopes: string[]
-    state: null | string
+    oauthQuery: string
 }
 
 export interface Schedule extends ScheduleSettings {
@@ -72,7 +52,7 @@ export interface UpstreamLogin {
     codeVerifier: string
     host: string
     kind: ProviderKind
-    pending: PendingAuthorization
+    pending: PendingConnect
 }
 
 export interface Webhook {

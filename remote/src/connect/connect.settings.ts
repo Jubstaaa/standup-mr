@@ -13,67 +13,64 @@ import { field, fieldList } from './connect.request'
 import { pageUrl } from './connect.urls'
 
 export function removeAccount(deps: ConnectDeps): PendingHandler {
-    return (pending, req, res) => {
+    return (pending, c, form) => {
         deps.store.accounts.remove(
             pending.connectionId,
-            String(req.params.accountId)
+            c.req.param('accountId') ?? ''
         )
-        res.redirect(pageUrl(pending.id))
+        return c.redirect(pageUrl(pending.id))
     }
 }
 
 export function saveSchedule(deps: ConnectDeps): PendingHandler {
-    return (pending, req, res) => {
-        if (field(req, 'enabled') !== 'on') {
+    return (pending, c, form) => {
+        if (field(form, 'enabled') !== 'on') {
             deps.store.schedules.delete(pending.connectionId)
-            res.redirect(pageUrl(pending.id, { notice: 'schedule-off' }))
-            return
+            return c.redirect(pageUrl(pending.id, { notice: 'schedule-off' }))
         }
         try {
             const settings = parseSchedule({
-                days: fieldList(req, 'day'),
-                time: field(req, 'time'),
-                timezone: field(req, 'timezone'),
+                days: fieldList(form, 'day'),
+                time: field(form, 'time'),
+                timezone: field(form, 'timezone'),
             })
             deps.store.schedules.set(
                 pending.connectionId,
                 settings,
                 nextRunAt(settings, deps.now())
             )
-            res.redirect(pageUrl(pending.id, { notice: 'schedule-saved' }))
+            return c.redirect(pageUrl(pending.id, { notice: 'schedule-saved' }))
         } catch (error) {
             if (!(error instanceof ScheduleError)) throw error
-            res.redirect(pageUrl(pending.id, { error: error.code }))
+            return c.redirect(pageUrl(pending.id, { error: error.code }))
         }
     }
 }
 
 export function saveWebhook(deps: ConnectDeps): PendingHandler {
-    return (pending, req, res) => {
-        const url = field(req, 'url')
+    return (pending, c, form) => {
+        const url = field(form, 'url')
         if (!url) {
             deps.store.connections.setWebhook(pending.connectionId, undefined)
-            res.redirect(pageUrl(pending.id))
-            return
+            return c.redirect(pageUrl(pending.id))
         }
 
         const kind = url.startsWith('https://') ? inferWebhookKind(url) : null
         if (!kind) {
-            res.redirect(pageUrl(pending.id, { error: 'webhook-invalid' }))
-            return
+            return c.redirect(pageUrl(pending.id, { error: 'webhook-invalid' }))
         }
         deps.store.connections.setWebhook(pending.connectionId, { kind, url })
-        res.redirect(pageUrl(pending.id))
+        return c.redirect(pageUrl(pending.id))
     }
 }
 
 export function sendTest(deps: ConnectDeps): PendingHandler {
-    return async (pending, _req, res) => {
+    return async (pending, c) => {
         try {
             await sendDigest(deps, pending.connectionId)
-            res.redirect(pageUrl(pending.id, { notice: 'test-posted' }))
+            return c.redirect(pageUrl(pending.id, { notice: 'test-posted' }))
         } catch (error) {
-            res.redirect(pageUrl(pending.id, { error: digestErrorCode(error) }))
+            return c.redirect(pageUrl(pending.id, { error: digestErrorCode(error) }))
         }
     }
 }

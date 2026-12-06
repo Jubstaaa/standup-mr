@@ -1,17 +1,23 @@
 import type { FetchLike, ProviderKind } from '@standup/remote-api'
-import type { Request, RequestHandler, Response } from 'express'
+import type { Context, Handler } from 'hono'
+
+import { getCookie } from 'hono/cookie'
 
 import type { TokenRefresher } from '../accounts/accounts'
+import type { Auth } from '../auth/auth'
 import type { HostCheck } from '../ssrf/ssrf'
 import type { Store } from '../store/store'
-import type { PendingAuthorization } from '../store/store.types'
+import type { PendingConnect } from '../store/store.types'
 import type { Upstream } from '../upstream/upstream'
 import type { UpstreamTokens } from '../upstream/upstream.types'
+import type { Form } from './connect.request'
 
 import { providerFor } from '../accounts/accounts'
+import { readForm } from './connect.request'
 import { sendExpired } from './connect.urls'
 
 export interface ConnectDeps {
+    auth: Auth
     baseUrl: URL
     fetchImpl: FetchLike
     freshAccessToken: TokenRefresher
@@ -25,25 +31,16 @@ export interface ConnectDeps {
 export interface LinkAccountInput {
     host: string
     kind: ProviderKind
-    pending: PendingAuthorization
+    pending: PendingConnect
     source: 'oauth' | 'pat'
     tokens: UpstreamTokens
 }
 
 export type PendingHandler = (
-    pending: PendingAuthorization,
-    req: Request,
-    res: Response
-) => Promise<void> | void
-
-export function browserSecret(
-    req: Request,
-    cookieName: string
-): string | undefined {
-    const cookies = req.cookies as Record<string, unknown> | undefined
-    const value = cookies?.[cookieName]
-    return typeof value === 'string' ? value : undefined
-}
+    pending: PendingConnect,
+    c: Context,
+    form: Form
+) => Promise<Response> | Response
 
 export async function linkAccount(
     deps: ConnectDeps,
@@ -69,22 +66,14 @@ export function withPending(
     deps: ConnectDeps,
     cookieName: string,
     handler: PendingHandler
-): RequestHandler {
-    return async (req, res) => {
-        const pending = deps.store.authorizations.getPending(
-            String(req.params.pendingId),
-            browserSecret(req, cookieName),
+): Handler {
+    return async c => {
+        const pending = deps.store.pending.get(
+            c.req.param('pendingId') ?? '',
+            getCookie(c, cookieName),
             deps.now()
         )
-        if (!pending) {
-            sendExpired(res)
-            return
-        }
-
-        if (pending.finishedRedirect) {
-            res.redirect(pending.finishedRedirect)
-            return
-        }
-        await handler(pending, req, res)
+        if (!pending) return sendExpired(c)
+        return handler(pending, c, await readForm(c))
     }
 }

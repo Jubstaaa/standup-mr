@@ -1,4 +1,5 @@
 export interface RemoteConfig {
+    authSecret: string
     baseUrl: URL
     blockedAddresses: string[]
     databasePath: string
@@ -6,6 +7,7 @@ export interface RemoteConfig {
     github?: AppCredentials | undefined
     githubAppSlug?: string | undefined
     gitlab?: AppCredentials | undefined
+    glitchtipDsn?: string | undefined
     port: number
 }
 

@@ -1,4 +1,4 @@
-import type { CookieOptions } from 'express'
+import type { CookieOptions } from 'hono/utils/cookie'
 
 import { CONNECT_COOKIE, SECURE_CONNECT_COOKIE } from './connect.constants'
 
@@ -12,7 +12,7 @@ export function connectCookie(siteUrl: URL): {
         options: {
             httpOnly: true,
             path: secure ? '/' : '/connect',
-            sameSite: 'lax',
+            sameSite: 'Lax',
             secure,
         },
     }

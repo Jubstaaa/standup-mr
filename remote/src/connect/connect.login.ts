@@ -1,4 +1,6 @@
-import type { Request, RequestHandler, Response } from 'express'
+import type { Context, Handler } from 'hono'
+
+import { getCookie } from 'hono/cookie'
 
 import type { UpstreamLogin } from '../store/store.types'
 import type { UpstreamApp } from '../upstream/upstream'
@@ -7,9 +9,10 @@ import type { PageParams } from './connect.urls'
 
 import { randomToken } from '../crypto/crypto'
 import { errorDetail } from '../errors/errors'
-import { browserSecret, linkAccount } from './connect.deps'
+import { linkAccount } from './connect.deps'
 import { query, routeApp } from './connect.request'
 import { pageUrl, sendExpired } from './connect.urls'
+import { logger } from '../logger/logger'
 
 interface CallbackLogin {
     app: UpstreamApp
@@ -20,13 +23,10 @@ interface CallbackLogin {
 export function finishUpstreamLogin(
     deps: ConnectDeps,
     cookieName: string
-): RequestHandler {
-    return async (req, res) => {
-        const callback = resolveCallbackLogin(deps, cookieName, req)
-        if (!callback) {
-            sendExpired(res)
-            return
-        }
+): Handler {
+    return async c => {
+        const callback = resolveCallbackLogin(deps, cookieName, c)
+        if (!callback) return sendExpired(c)
         const { app, login } = callback
         const { pending } = login
         const panel: PageParams = app.isInstance
@@ -35,47 +35,43 @@ export function finishUpstreamLogin(
         const failed = app.isInstance
             ? 'signin-failed-instance'
             : 'signin-failed'
-        if (!query(req, 'code')) {
-            redirectWithoutCode(req, res, app, {
+        if (!query(c, 'code')) {
+            return redirectWithoutCode(c, app, {
                 cancelled: pageUrl(pending.id, {
                     ...panel,
                     error: 'signin-cancelled',
                 }),
                 failed: pageUrl(pending.id, { ...panel, error: failed }),
             })
-            return
         }
         try {
-            await completeLogin(deps, req, callback)
-            res.redirect(pageUrl(pending.id))
+            await completeLogin(deps, c, callback)
+            return c.redirect(pageUrl(pending.id))
         } catch (error) {
-            console.error(
+            logger.error(
                 `sign-in to ${app.kind} ${app.host} failed: ${errorDetail(error)}`
             )
-            res.redirect(pageUrl(pending.id, { ...panel, error: failed }))
+            return c.redirect(pageUrl(pending.id, { ...panel, error: failed }))
         }
     }
 }
 
 export function startUpstreamLogin(deps: ConnectDeps): PendingHandler {
-    return async (pending, req, res) => {
-        const route = routeApp(req)
+    return async (pending, c) => {
+        const route = routeApp(c)
         const app =
             route &&
             deps.upstream.resolve(route.kind, route.host, pending.connectionId)
-        if (!app) {
-            res.redirect(pageUrl(pending.id))
-            return
-        }
+        if (!app) return c.redirect(pageUrl(pending.id))
         const state = randomToken()
         const codeVerifier = randomToken()
-        deps.store.authorizations.setUpstreamLogin(
+        deps.store.pending.setUpstreamLogin(
             pending,
             state,
             codeVerifier,
             app
         )
-        res.redirect(
+        return c.redirect(
             await deps.upstream.authorizationUrl(app, state, codeVerifier)
         )
     }
@@ -83,13 +79,13 @@ export function startUpstreamLogin(deps: ConnectDeps): PendingHandler {
 
 async function completeLogin(
     deps: ConnectDeps,
-    req: Request,
+    c: Context,
     { app, login, state }: CallbackLogin
 ): Promise<void> {
     const { pending } = login
     const tokens = await deps.upstream.exchangeCode(
         app,
-        new URL(req.originalUrl, deps.baseUrl),
+        publicUrl(c, deps.baseUrl),
         state,
         login.codeVerifier,
         deps.now()
@@ -112,33 +108,29 @@ async function completeLogin(
 }
 
 function redirectWithoutCode(
-    req: Request,
-    res: Response,
+    c: Context,
     app: UpstreamApp,
     targets: { cancelled: string; failed: string }
-): void {
-    const upstreamError = query(req, 'error')
-    if (upstreamError === 'access_denied') {
-        res.redirect(targets.cancelled)
-        return
-    }
-    console.error(
-        `sign-in to ${app.kind} ${app.host} returned no code: error=${upstreamError || '(none)'} ${query(req, 'error_description')}`
+): Response {
+    const upstreamError = query(c, 'error')
+    if (upstreamError === 'access_denied') return c.redirect(targets.cancelled)
+    logger.error(
+        `sign-in to ${app.kind} ${app.host} returned no code: error=${upstreamError || '(none)'} ${query(c, 'error_description')}`
     )
-    res.redirect(targets.failed)
+    return c.redirect(targets.failed)
 }
 
 function resolveCallbackLogin(
     deps: ConnectDeps,
     cookieName: string,
-    req: Request
+    c: Context
 ): CallbackLogin | undefined {
-    const route = routeApp(req)
-    const state = query(req, 'state')
+    const route = routeApp(c)
+    const state = query(c, 'state')
     const login = state
-        ? deps.store.authorizations.takeUpstreamLogin(
+        ? deps.store.pending.takeUpstreamLogin(
               state,
-              browserSecret(req, cookieName),
+              getCookie(c, cookieName),
               deps.now()
           )
         : undefined
@@ -152,10 +144,15 @@ function resolveCallbackLogin(
             login.pending.connectionId
         )
     if (login && route && !isSameApp) {
-        console.error(
+        logger.error(
             `upstream callback for ${route.kind} ${route.host} came back for a login started with ${login.kind} ${login.host}; refused`
         )
     }
-    if (!isSameApp || !app || login.pending.finishedRedirect) return undefined
+    if (!isSameApp || !app) return undefined
     return { app, login, state }
+}
+
+function publicUrl(c: Context, baseUrl: URL): URL {
+    const { pathname, search } = new URL(c.req.url)
+    return new URL(`${pathname}${search}`, baseUrl)
 }

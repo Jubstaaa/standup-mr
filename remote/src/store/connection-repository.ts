@@ -19,8 +19,24 @@ export class ConnectionRepository {
         private readonly key: Buffer
     ) {}
 
+    activate(connectionId: string, now: number): void {
+        this.db
+            .query(
+                'UPDATE connections SET activated_at = ?, last_used_at = ? WHERE id = ?'
+            )
+            .run(now, now, connectionId)
+    }
+
     delete(connectionId: string): void {
         this.db.query('DELETE FROM connections WHERE id = ?').run(connectionId)
+    }
+
+    ensure(connectionId: string, now: number): void {
+        this.db
+            .query(
+                'INSERT OR IGNORE INTO connections (id, created_at, last_used_at) VALUES (?, ?, ?)'
+            )
+            .run(connectionId, now, now)
     }
 
     getWebhook(connectionId: string): undefined | Webhook {
@@ -32,6 +48,15 @@ export class ConnectionRepository {
         return row?.webhook
             ? parseStored(webhookSchema, open(this.key, row.webhook), 'webhook')
             : undefined
+    }
+
+    isActive(connectionId: string): boolean {
+        const row = this.db
+            .query<{ activated_at: null | number }, [string]>(
+                'SELECT activated_at FROM connections WHERE id = ?'
+            )
+            .get(connectionId)
+        return row?.activated_at != null
     }
 
     setWebhook(connectionId: string, webhook: undefined | Webhook): void {

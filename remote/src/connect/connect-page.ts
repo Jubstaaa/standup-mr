@@ -99,6 +99,29 @@ export function renderConnectPage(model: ConnectPageModel): string {
     )
 }
 
+export function renderConsentPage(
+    client: ClientIdentity,
+    oauthQuery: string
+): string {
+    const name = escapeHtml(client.name)
+    return renderDocument(
+        `Allow ${client.name} to use standup-mr`,
+        `${lockup(client)}
+        <h1>Allow ${name} to use standup-mr?</h1>
+        <p class="lede">${name} will read your linked merge request accounts to write your standup.</p>
+        ${
+            client.isRecognized
+                ? `<p class="return">You'll return to <strong>${escapeHtml(client.redirectHost)}</strong>.</p>`
+                : `<p class="warning" role="alert"><strong>standup-mr doesn't recognize this app.</strong> It sends you to <strong>${escapeHtml(client.redirectHost)}</strong>. Only allow it if you set that app up yourself.</p>`
+        }
+        <form method="post" action="/connect/consent" class="finish">
+            <input type="hidden" name="oauth_query" value="${escapeHtml(oauthQuery)}">
+            <button class="primary" type="submit" name="accept" value="yes">Allow</button>
+            <button class="quiet" type="submit" name="accept" value="no">Deny</button>
+        </form>`
+    )
+}
+
 export function renderDocument(title: string, body: string): string {
     return `<!doctype html>
 <html lang="en">

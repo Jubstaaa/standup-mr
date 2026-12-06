@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+import { logger } from '../logger/logger'
 
 export type Migration = ((db: Database) => void) | string
 
@@ -107,7 +108,7 @@ CREATE INDEX IF NOT EXISTS schedules_next_run ON schedules (next_run_at);
                 )
                 .get()?.n ?? 0
         if (skipped > 0) {
-            console.error(
+            logger.error(
                 `schema migration 2: ${skipped} self-hosted OAuth app(s) nobody had signed in with were not carried over; they are set up again on the connect page`
             )
         }
@@ -116,6 +117,27 @@ CREATE INDEX IF NOT EXISTS schedules_next_run ON schedules (next_run_at);
     'ALTER TABLE schedules ADD COLUMN last_warning TEXT',
 
     'ALTER TABLE accounts ADD COLUMN refresh_claimed_until INTEGER',
+
+    `
+DELETE FROM accounts;
+DELETE FROM schedules;
+DELETE FROM connection_instances;
+DELETE FROM connections;
+DROP TABLE tokens;
+DROP TABLE codes;
+DROP TABLE pending;
+DROP TABLE clients;
+CREATE TABLE pending (
+    id TEXT PRIMARY KEY,
+    browser_hash TEXT NOT NULL,
+    connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+    oauth_query TEXT NOT NULL,
+    upstream_state TEXT,
+    upstream_return TEXT,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX pending_upstream_state ON pending (upstream_state);
+`,
 ]
 
 const CONNECTION_INSTANCES = `

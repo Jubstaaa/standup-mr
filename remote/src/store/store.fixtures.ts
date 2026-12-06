@@ -4,11 +4,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { PendingAuthorization } from './store.types'
+import type { PendingConnect } from './store.types'
 
 import { Store } from './store'
 
 export const BROWSER_SECRET = 'browser-secret'
+export const OAUTH_QUERY =
+    'client_id=claude&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&state=xyz&sig=signed'
 
 interface StoreOnDisk {
     cleanup: () => void
@@ -22,17 +24,15 @@ export function startConnection(
     store: Store,
     now = 0,
     pendingId = 'pending'
-): PendingAuthorization {
-    return store.authorizations.createPending(
+): PendingConnect {
+    const connectionId = `user-${pendingId}`
+    store.connections.ensure(connectionId, now)
+    return store.pending.create(
         {
             browserSecret: BROWSER_SECRET,
-            clientId: 'claude',
-            codeChallenge: 'challenge',
+            connectionId,
+            oauthQuery: OAUTH_QUERY,
             pendingId,
-            redirectUri: 'https://claude.ai/api/mcp/auth_callback',
-            resource: null,
-            scopes: [],
-            state: 'xyz',
         },
         now
     )
