@@ -38,17 +38,6 @@ export interface ScheduleSettings {
     timezone: string
 }
 
-export interface StoredToken {
-    clientId: string
-    connectionId: string
-    expiresAt: number
-    family: string
-    kind: 'access' | 'refresh'
-    resource: null | string
-    scopes: string[]
-    usedAt: null | number
-}
-
 export interface UpstreamLogin {
     codeVerifier: string
     host: string

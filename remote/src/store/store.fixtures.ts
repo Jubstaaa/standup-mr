@@ -9,7 +9,7 @@ import type { PendingConnect } from './store.types'
 import { Store } from './store'
 
 export const BROWSER_SECRET = 'browser-secret'
-export const OAUTH_QUERY =
+const OAUTH_QUERY =
     'client_id=claude&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&state=xyz&sig=signed'
 
 interface StoreOnDisk {

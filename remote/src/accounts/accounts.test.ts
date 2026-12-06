@@ -6,10 +6,10 @@ import type { UpstreamApp } from '../upstream/upstream'
 import type { UpstreamTokens } from '../upstream/upstream.types'
 import type { Account } from './accounts.types'
 
+import { logger } from '../logger/logger'
 import { Store } from '../store/store'
 import { startConnection } from '../store/store.fixtures'
 import { AccountError, createTokenRefresher, pickAccount } from './accounts'
-import { logger } from '../logger/logger'
 
 function account(overrides: Partial<Account>): Account {
     return {

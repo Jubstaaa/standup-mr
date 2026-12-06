@@ -1,8 +1,8 @@
 import type { AxiosResponse } from 'axios'
-import type { Hono } from 'hono'
 
 import { bodyText } from '@standup/notify/body-text.fixtures'
 import axios from 'axios'
+import { Database } from 'bun:sqlite'
 import {
     afterAll,
     afterEach,
@@ -12,7 +12,6 @@ import {
     spyOn,
     test,
 } from 'bun:test'
-import { Database } from 'bun:sqlite'
 import { createHash, randomBytes } from 'node:crypto'
 import { Readable } from 'node:stream'
 
@@ -68,17 +67,6 @@ const fakeUpstream = async (url: string, init?: RequestInit) => {
     return new Response('not found', { status: 404 })
 }
 
-function settingsFor(baseUrl: URL): RemoteConfig {
-    return {
-        authSecret: AUTH_SECRET,
-        baseUrl,
-        blockedAddresses: [],
-        databasePath: ':memory:',
-        encryptionKey: KEY,
-        port: 0,
-    }
-}
-
 async function authFor(baseUrl: URL): Promise<Auth> {
     const created = createAuth({
         baseUrl,
@@ -90,17 +78,27 @@ async function authFor(baseUrl: URL): Promise<Auth> {
     return created
 }
 
+function settingsFor(baseUrl: URL): RemoteConfig {
+    return {
+        authSecret: AUTH_SECRET,
+        baseUrl,
+        blockedAddresses: [],
+        databasePath: ':memory:',
+        encryptionKey: KEY,
+        port: 0,
+    }
+}
+
 beforeAll(async () => {
-    let app: Hono | undefined
     server = Bun.serve({
-        fetch: (request, bunServer) => app!.fetch(request, bunServer),
+        fetch: () => new Response(null, { status: 503 }),
         port: 0,
     })
     base = `http://127.0.0.1:${server.port}`
     const settings = settingsFor(new URL(base))
     store = new Store(':memory:', KEY)
     auth = await authFor(settings.baseUrl)
-    app = createApp(
+    const app = createApp(
         settings,
         store,
         auth,
@@ -110,6 +108,7 @@ beforeAll(async () => {
                 callback(null, [{ address: '140.82.112.3', family: 4 }]),
         })
     )
+    server.reload({ fetch: app.fetch })
 })
 
 afterAll(async () => {
@@ -174,6 +173,19 @@ function form(body: Record<string, string>): RequestInit {
     }
 }
 
+async function register(clientName: string, redirectUri: string) {
+    const response = await fetch(`${base}/api/auth/oauth2/register`, {
+        body: JSON.stringify({
+            client_name: clientName,
+            redirect_uris: [redirectUri],
+            token_endpoint_auth_method: 'none',
+        }),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+    })
+    return response
+}
+
 function rpc(token: null | string, body: object) {
     return fetch(`${base}/mcp`, {
         body: JSON.stringify(body),
@@ -196,19 +208,6 @@ async function rpcResult<T>(token: string, body: object): Promise<T> {
     return JSON.parse(data ?? text) as T
 }
 
-async function register(clientName: string, redirectUri: string) {
-    const response = await fetch(`${base}/api/auth/oauth2/register`, {
-        body: JSON.stringify({
-            client_name: clientName,
-            redirect_uris: [redirectUri],
-            token_endpoint_auth_method: 'none',
-        }),
-        headers: { 'Content-Type': 'application/json' },
-        method: 'POST',
-    })
-    return response
-}
-
 async function startFlow(
     clientId: string,
     options: { flowJar?: CookieJar; redirectUri?: string; state?: string } = {}
@@ -224,7 +223,7 @@ async function startFlow(
         response_type: 'code',
         ...(options.state ? { state: options.state } : {}),
     })
-    let location = `/api/auth/oauth2/authorize?${query}`
+    let location = `/api/auth/oauth2/authorize?${query.toString()}`
     while (!/^\/connect\/(?!sign-in|start)[^/?]+$/.test(location)) {
         const response = await open(location)
         expect(response.status).toBe(302)

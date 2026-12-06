@@ -2,9 +2,9 @@ import type { ConnectErrorCode } from './connect.constants'
 
 import { AccountError } from '../accounts/accounts'
 import { errorDetail } from '../errors/errors'
+import { logger } from '../logger/logger'
 import { ScheduleError } from '../schedule/schedule'
 import { HostError } from '../ssrf/ssrf'
-import { logger } from '../logger/logger'
 
 export function digestErrorCode(error: unknown): ConnectErrorCode {
     if (error instanceof AccountError) return 'account-expired'

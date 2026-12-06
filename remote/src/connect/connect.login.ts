@@ -9,10 +9,10 @@ import type { PageParams } from './connect.urls'
 
 import { randomToken } from '../crypto/crypto'
 import { errorDetail } from '../errors/errors'
+import { logger } from '../logger/logger'
 import { linkAccount } from './connect.deps'
 import { query, routeApp } from './connect.request'
 import { pageUrl, sendExpired } from './connect.urls'
-import { logger } from '../logger/logger'
 
 interface CallbackLogin {
     app: UpstreamApp
@@ -102,6 +102,11 @@ async function completeLogin(
     }
 }
 
+function publicUrl(c: Context, baseUrl: URL): URL {
+    const { pathname, search } = new URL(c.req.url)
+    return new URL(`${pathname}${search}`, baseUrl)
+}
+
 function redirectWithoutCode(
     c: Context,
     app: UpstreamApp,
@@ -145,9 +150,4 @@ function resolveCallbackLogin(
     }
     if (!isSameApp || !app || login.pending.finishedRedirect) return undefined
     return { app, login, state }
-}
-
-function publicUrl(c: Context, baseUrl: URL): URL {
-    const { pathname, search } = new URL(c.req.url)
-    return new URL(`${pathname}${search}`, baseUrl)
 }

@@ -36,7 +36,8 @@ async function clientSurface(server: McpServer) {
             }))
             .sort((a, b) => a.name.localeCompare(b.name)),
     }
-    return JSON.parse(JSON.stringify(surface)) as unknown
+    const wire = JSON.stringify(surface)
+    return JSON.parse(wire) as unknown
 }
 
 test('the local stdio server shows clients the same surface', async () => {

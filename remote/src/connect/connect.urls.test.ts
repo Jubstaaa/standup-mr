@@ -5,7 +5,9 @@ import { pageMessages, pageUrl, setupUrl } from './connect.urls'
 
 async function messagesFor(query: Record<string, string>) {
     const app = new Hono().get('/', c => c.json(pageMessages(c)))
-    const response = await app.request(`/?${new URLSearchParams(query)}`)
+    const response = await app.request(
+        `/?${new URLSearchParams(query).toString()}`
+    )
     return (await response.json()) as { error?: string; notice?: string }
 }
 

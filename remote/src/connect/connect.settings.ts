@@ -13,7 +13,7 @@ import { field, fieldList } from './connect.request'
 import { pageUrl } from './connect.urls'
 
 export function removeAccount(deps: ConnectDeps): PendingHandler {
-    return (pending, c, form) => {
+    return (pending, c) => {
         deps.store.accounts.remove(
             pending.connectionId,
             c.req.param('accountId') ?? ''

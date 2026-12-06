@@ -9,9 +9,9 @@ import {
     OAuthErrorCode,
 } from '@modelcontextprotocol/server'
 import { Hono } from 'hono'
+import { rateLimiter } from 'hono-rate-limiter'
 import { bodyLimit } from 'hono/body-limit'
 import { secureHeaders } from 'hono/secure-headers'
-import { rateLimiter } from 'hono-rate-limiter'
 import { fileURLToPath } from 'node:url'
 
 import type { TokenRefresher } from '../accounts/accounts'
@@ -60,6 +60,13 @@ export interface Services {
     hostCheck: HostCheck
     now: () => number
     upstream: Upstream
+}
+
+interface McpMount {
+    auth: Auth
+    mcpUrl: URL
+    services: Services
+    store: Store
 }
 
 export function createApp(
@@ -133,13 +140,6 @@ export function createServices(
     }
 }
 
-interface McpMount {
-    auth: Auth
-    mcpUrl: URL
-    services: Services
-    store: Store
-}
-
 function mountIcons(app: Hono): void {
     for (const [route, file] of Object.entries(ICON_ROUTES)) {
         app.get(
@@ -160,7 +160,7 @@ function mountMcp(app: Hono, { auth, mcpUrl, services, store }: McpMount) {
         ctx => {
             const connectionId = ctx.authInfo?.extra?.connectionId
             if (typeof connectionId !== 'string') {
-                throw new Error(
+                throw new TypeError(
                     'The MCP request reached the server without a connection.'
                 )
             }
@@ -183,7 +183,7 @@ function mountMcp(app: Hono, { auth, mcpUrl, services, store }: McpMount) {
         (request, claims) => {
             const connectionId = connectionIdFor(
                 claims.sub ?? '',
-                String(claims.azp ?? '')
+                typeof claims.azp === 'string' ? claims.azp : ''
             )
             if (!store.connections.isActive(connectionId)) {
                 return bearerAuthChallengeResponse(
@@ -200,7 +200,7 @@ function mountMcp(app: Hono, { auth, mcpUrl, services, store }: McpMount) {
             store.connections.touch(connectionId, now())
             return mcp.fetch(request, {
                 authInfo: {
-                    clientId: String(claims.azp ?? ''),
+                    clientId: typeof claims.azp === 'string' ? claims.azp : '',
                     extra: { connectionId },
                     scopes: [],
                     token: '',

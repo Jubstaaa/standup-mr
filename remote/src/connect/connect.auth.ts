@@ -85,10 +85,6 @@ export async function signInAnonymously(
     return redirect
 }
 
-export function signedQueryOf(url: string): string {
-    return new URL(url, 'http://local.invalid').search.slice(1)
-}
-
 export async function verifiedQuery(
     auth: Auth,
     query: string
@@ -107,4 +103,8 @@ async function redirectOf(pending: Promise<Response>): Promise<string> {
         )
     }
     return redirectSchema.parse(await response.json()).url
+}
+
+function signedQueryOf(url: string): string {
+    return new URL(url, 'http://local.invalid').search.slice(1)
 }

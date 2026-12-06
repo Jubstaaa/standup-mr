@@ -1,16 +1,16 @@
 import { errorMessage } from '../errors/errors'
 import { logger } from '../logger/logger'
 
-export interface Stoppable {
-    stop: (closeActiveConnections?: boolean) => Promise<void>
-}
-
 export interface ShutdownDeps {
     closeStore: () => void
     exit: (code: number) => void
     server: Stoppable
     stopScheduler: () => Promise<void>
     timeoutMs: number
+}
+
+export interface Stoppable {
+    stop: (closeActiveConnections?: boolean) => Promise<void>
 }
 
 export function listen(

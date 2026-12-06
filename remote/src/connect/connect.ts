@@ -1,8 +1,9 @@
 import type { ErrorHandler } from 'hono'
 
 import { Hono } from 'hono'
-import { bodyLimit } from 'hono/body-limit'
 import { rateLimiter } from 'hono-rate-limiter'
+import { bodyLimit } from 'hono/body-limit'
+import { routePath } from 'hono/route'
 
 import type { ConnectDeps, PendingHandler } from './connect.deps'
 
@@ -90,7 +91,7 @@ export function createConnectRouter(deps: ConnectDeps): Hono {
 
 const handleError: ErrorHandler = (error, c) => {
     logger.error(
-        `connect ${c.req.method} ${c.req.routePath}: ${errorDetail(error)}`
+        `connect ${c.req.method} ${routePath(c)}: ${errorDetail(error)}`
     )
     return c.html(
         renderMessagePage(

@@ -14,6 +14,8 @@ import {
     REFRESH_TOKEN_TTL_SECONDS,
 } from './auth.constants'
 
+export type Auth = ReturnType<typeof createAuth>
+
 export interface AuthOptions {
     baseUrl: URL
     database: Database
@@ -21,7 +23,9 @@ export interface AuthOptions {
     secret: string
 }
 
-export type Auth = ReturnType<typeof createAuth>
+export function connectionIdFor(userId: string, clientId: string): string {
+    return `${userId}:${clientId}`
+}
 
 export function createAuth({ baseUrl, database, mcpUrl, secret }: AuthOptions) {
     return betterAuth({
@@ -56,8 +60,4 @@ export function createAuth({ baseUrl, database, mcpUrl, secret }: AuthOptions) {
 export async function migrateAuth(auth: Auth): Promise<void> {
     const { runMigrations } = await getMigrations(auth.options)
     await runMigrations()
-}
-
-export function connectionIdFor(userId: string, clientId: string): string {
-    return `${userId}:${clientId}`
 }

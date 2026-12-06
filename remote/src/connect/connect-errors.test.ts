@@ -1,10 +1,10 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
 import { AccountError } from '../accounts/accounts'
+import { logger } from '../logger/logger'
 import { ScheduleError } from '../schedule/schedule'
 import { HostError } from '../ssrf/ssrf'
 import { digestErrorCode, hostErrorCode } from './connect-errors'
-import { logger } from '../logger/logger'
 
 function logged(run: () => unknown): { lines: string; result: unknown } {
     const spy = spyOn(logger, 'error').mockImplementation(() => {})

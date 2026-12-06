@@ -11,8 +11,8 @@ import type { UpstreamTokens } from '../upstream/upstream.types'
 import type { Account } from './accounts.types'
 
 import { errorDetail } from '../errors/errors'
-import { REFRESH_CLAIM_MS, REFRESH_MARGIN_MS } from './accounts.constants'
 import { logger } from '../logger/logger'
+import { REFRESH_CLAIM_MS, REFRESH_MARGIN_MS } from './accounts.constants'
 
 export type TokenRefresher = ReturnType<typeof createTokenRefresher>
 

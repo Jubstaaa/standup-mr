@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto'
 import type { SchedulerDeps } from './schedule.types'
 
 import { AccountError, createTokenRefresher } from '../accounts/accounts'
+import { logger } from '../logger/logger'
 import { Store } from '../store/store'
 import { startConnection } from '../store/store.fixtures'
 import {
@@ -17,7 +18,6 @@ import {
     startScheduler,
 } from './schedule'
 import { CATCH_UP_LIMIT_MS } from './schedule.constants'
-import { logger } from '../logger/logger'
 
 const WEBHOOK = 'https://hooks.slack.com/services/T/B/X'
 const WEEKDAYS_0930 = {

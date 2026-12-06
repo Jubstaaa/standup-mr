@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 
-import { getConnInfo } from 'hono/bun'
+import { getConnInfo } from '@hono/bun'
 import ipaddr from 'ipaddr.js'
 
 const IPV6_SUBNET_BITS = 56

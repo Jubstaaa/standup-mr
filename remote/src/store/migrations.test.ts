@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { migrate, MIGRATIONS, schemaVersion } from './migrations'
 import { logger } from '../logger/logger'
+import { migrate, MIGRATIONS, schemaVersion } from './migrations'
 
 function tables(db: Database): string[] {
     return db

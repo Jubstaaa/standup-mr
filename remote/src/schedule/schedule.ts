@@ -16,6 +16,7 @@ import {
     providerFor,
 } from '../accounts/accounts'
 import { errorDetail, errorMessage } from '../errors/errors'
+import { logger } from '../logger/logger'
 import {
     BROKEN_SCHEDULE_RETRY_MS,
     CATCH_UP_LIMIT_MS,
@@ -26,7 +27,6 @@ import {
     TIMEZONES,
     WEEKDAYS,
 } from './schedule.constants'
-import { logger } from '../logger/logger'
 
 export type ScheduleErrorCode =
     | 'schedule-accounts-unreadable'

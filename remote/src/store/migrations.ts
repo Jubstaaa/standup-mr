@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+
 import { logger } from '../logger/logger'
 
 export type Migration = ((db: Database) => void) | string
