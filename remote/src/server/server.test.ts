@@ -241,12 +241,15 @@ describe('claude.ai connect flow', () => {
     let accessToken: string
 
     test('advertises OAuth metadata', async () => {
-        const response = await fetch(
-            `${base}/.well-known/oauth-authorization-server/api/auth`
-        )
-        const metadata = (await response.json()) as Record<string, unknown>
-        expect(metadata.registration_endpoint).toBeTruthy()
-        expect(metadata.code_challenge_methods_supported).toContain('S256')
+        for (const path of [
+            '/.well-known/oauth-authorization-server/api/auth',
+            '/.well-known/oauth-authorization-server',
+        ]) {
+            const response = await fetch(`${base}${path}`)
+            const metadata = (await response.json()) as Record<string, unknown>
+            expect(metadata.registration_endpoint).toBeTruthy()
+            expect(metadata.code_challenge_methods_supported).toContain('S256')
+        }
 
         const resource = await fetch(
             `${base}/.well-known/oauth-protected-resource/mcp`

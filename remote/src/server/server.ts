@@ -1,6 +1,8 @@
 import type { FetchLike } from '@standup/remote-api'
 
 import { requireMcpAuth } from '@better-auth/mcp'
+import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider'
+import { glitchtipOptions } from '@jubstaa/glitchtip'
 import {
     bearerAuthChallengeResponse,
     createMcpHandler,
@@ -8,6 +10,7 @@ import {
     OAuthError,
     OAuthErrorCode,
 } from '@modelcontextprotocol/server'
+import { sentry } from '@sentry/hono/bun'
 import { Hono } from 'hono'
 import { rateLimiter } from 'hono-rate-limiter'
 import { bodyLimit } from 'hono/body-limit'
@@ -78,6 +81,7 @@ export function createApp(
     const app = new Hono()
     const mcpUrl = new URL('/mcp', config.baseUrl)
 
+    app.use(sentry(app, { ...glitchtipOptions, dsn: config.glitchtipDsn }))
     mountIcons(app)
     app.use(
         secureHeaders({
@@ -92,6 +96,10 @@ export function createApp(
     )
     mountPublicPages(app, store, mcpUrl)
     app.on(['GET', 'POST'], `${AUTH_BASE_PATH}/*`, c => auth.handler(c.req.raw))
+    const serverMetadata = oauthProviderAuthServerMetadata(auth)
+    app.get('/.well-known/oauth-authorization-server', c =>
+        serverMetadata(c.req.raw)
+    )
     app.get('/.well-known/*', c => auth.handler(c.req.raw))
     app.route(
         '/connect',
