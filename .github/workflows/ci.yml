@@ -70,6 +70,7 @@ jobs:
                   {
                       echo "PUBLIC_URL=http://127.0.0.1:3007"
                       echo "ENCRYPTION_KEY=$(openssl rand -base64 32)"
+                      echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
                   } > remote/.env
                   docker compose -f remote/docker-compose.yml up -d --wait --wait-timeout 120 app
             - name: Smoke test

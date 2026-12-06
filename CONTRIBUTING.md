@@ -90,7 +90,7 @@ bun run build
     - TypeScript, ESM, no `.js` extension on relative imports
     - No comments in source unless logic is genuinely non-obvious
     - `src/` imports no runtime dependencies - the CLI core loads nothing
-      but Node built-ins. `src/mcp/` uses `@modelcontextprotocol/sdk` and `zod`
+      but Node built-ins. `src/mcp/` uses `@modelcontextprotocol/server` and `zod`
       (regular dependencies of the package). `remote/` is a separate
       workspace with its own dependencies and never ships to npm
     - Kebab-case file names
@@ -196,7 +196,7 @@ src/mcp/
 src/remote-api.ts         # The only part of src/ that remote/ may import
 mcp/README.md             # Documentation for the MCP server
 
-remote/                   # Hosted MCP server (Express, OAuth, SQLite), deployed as a container
+remote/                   # Hosted MCP server (Hono, Better Auth, SQLite), deployed as a container
 skills/standup/           # Claude Code skill (note-writing playbook)
 ```
 

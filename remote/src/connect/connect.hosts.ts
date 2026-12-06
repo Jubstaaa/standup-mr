@@ -9,15 +9,14 @@ import { defaultHost, field, isProviderKind } from './connect.request'
 import { pageUrl } from './connect.urls'
 
 export function addPastedToken(deps: ConnectDeps): PendingHandler {
-    return async (pending, req, res) => {
-        const provider = field(req, 'provider')
-        const token = field(req, 'token')
+    return async (pending, c, form) => {
+        const provider = field(form, 'provider')
+        const token = field(form, 'token')
         if (!isProviderKind(provider) || !token) {
-            res.redirect(pageUrl(pending.id, { error: 'token-fields' }))
-            return
+            return c.redirect(pageUrl(pending.id, { error: 'token-fields' }))
         }
         try {
-            const host = normalizeHost(field(req, 'host'))
+            const host = normalizeHost(field(form, 'host'))
             await deps.hostCheck(host)
             await linkAccount(deps, {
                 host,
@@ -30,12 +29,12 @@ export function addPastedToken(deps: ConnectDeps): PendingHandler {
                     refreshToken: null,
                 },
             })
-            res.redirect(pageUrl(pending.id))
+            return c.redirect(pageUrl(pending.id))
         } catch (error) {
-            res.redirect(
+            return c.redirect(
                 pageUrl(pending.id, {
                     error: hostErrorCode(error, 'token-rejected'),
-                    host: field(req, 'host'),
+                    host: field(form, 'host'),
                     provider,
                 })
             )
@@ -44,49 +43,45 @@ export function addPastedToken(deps: ConnectDeps): PendingHandler {
 }
 
 export function chooseHost(deps: ConnectDeps): PendingHandler {
-    return async (pending, req, res) => {
-        const provider = field(req, 'provider')
+    return async (pending, c, form) => {
+        const provider = field(form, 'provider')
         if (!isProviderKind(provider)) {
-            res.redirect(pageUrl(pending.id))
-            return
+            return c.redirect(pageUrl(pending.id))
         }
         try {
-            const host = normalizeHost(field(req, 'host'))
+            const host = normalizeHost(field(form, 'host'))
             await deps.hostCheck(host)
-            res.redirect(pageUrl(pending.id, { host, provider }))
+            return c.redirect(pageUrl(pending.id, { host, provider }))
         } catch (error) {
-            res.redirect(pageUrl(pending.id, { error: hostErrorCode(error) }))
+            return c.redirect(
+                pageUrl(pending.id, { error: hostErrorCode(error) })
+            )
         }
     }
 }
 
 export function registerInstance(deps: ConnectDeps): PendingHandler {
-    return async (pending, req, res) => {
-        const provider = field(req, 'provider')
-        const clientId = field(req, 'client_id')
-        const clientSecret = field(req, 'client_secret')
+    return async (pending, c, form) => {
+        const provider = field(form, 'provider')
+        const clientId = field(form, 'client_id')
+        const clientSecret = field(form, 'client_secret')
         if (!isProviderKind(provider)) {
-            res.redirect(pageUrl(pending.id))
-            return
+            return c.redirect(pageUrl(pending.id))
         }
         let host = ''
-        const refuse = (error: ConnectErrorCode) => {
-            res.redirect(pageUrl(pending.id, { error, host, provider }))
-        }
+        const refuse = (error: ConnectErrorCode) =>
+            c.redirect(pageUrl(pending.id, { error, host, provider }))
         try {
-            host = normalizeHost(field(req, 'host'))
+            host = normalizeHost(field(form, 'host'))
             if (!clientId || !clientSecret) {
-                refuse('instance-fields')
-                return
+                return refuse('instance-fields')
             }
             if (host === defaultHost(provider)) {
-                refuse('instance-built-in')
-                return
+                return refuse('instance-built-in')
             }
             await deps.hostCheck(host)
         } catch (error) {
-            refuse(hostErrorCode(error))
-            return
+            return refuse(hostErrorCode(error))
         }
         const saved = deps.store.instances.save(
             pending.connectionId,
@@ -94,9 +89,10 @@ export function registerInstance(deps: ConnectDeps): PendingHandler {
             deps.now()
         )
         if (!saved) {
-            refuse('instance-locked')
-            return
+            return refuse('instance-locked')
         }
-        res.redirect(`${pageUrl(pending.id)}/link/${appPath(provider, host)}`)
+        return c.redirect(
+            `${pageUrl(pending.id)}/link/${appPath(provider, host)}`
+        )
     }
 }

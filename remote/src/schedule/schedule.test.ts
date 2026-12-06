@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto'
 import type { SchedulerDeps } from './schedule.types'
 
 import { AccountError, createTokenRefresher } from '../accounts/accounts'
+import { logger } from '../logger/logger'
 import { Store } from '../store/store'
 import { startConnection } from '../store/store.fixtures'
 import {
@@ -221,7 +222,7 @@ describe('runDueSchedules', () => {
                 ? new Response('down', { status: 500 })
                 : fakeFetch(url, init)
 
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             await runDueSchedules(deps)
             const line = logged.mock.calls.flat().join(' ')
@@ -280,7 +281,7 @@ describe('runDueSchedules', () => {
             { ...WEEKDAYS_0930, timezone: 'Mars/Olympus' },
             MONDAY_0930
         )
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             await runDueSchedules(deps)
             expect(logged.mock.calls.flat().join(' ')).toContain(
@@ -307,7 +308,7 @@ describe('runDueSchedules', () => {
                       if (init?.signal?.aborted) abort()
                       init?.signal?.addEventListener('abort', abort)
                   })
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             await runDueSchedules(deps)
             expect(logged.mock.calls.flat().join(' ')).toContain(
@@ -356,7 +357,7 @@ describe('startScheduler', () => {
     })
 
     test('a failing tick is logged, not left as an unhandled rejection', async () => {
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         const listDue = spyOn(store.schedules, 'listDue').mockImplementation(
             () => {
                 throw new Error('SQLITE_BUSY')
@@ -409,7 +410,7 @@ describe('startScheduler', () => {
             }
             return fakeFetch(url, init)
         }
-        const logged = spyOn(console, 'error').mockImplementation(() => {})
+        const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const stop = startScheduler(deps, 5)
             await running

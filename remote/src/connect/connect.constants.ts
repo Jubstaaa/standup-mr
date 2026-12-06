@@ -1,6 +1,7 @@
 export const CONNECT_COOKIE = 'standup_connect'
 export const SECURE_CONNECT_COOKIE = '__Host-standup_connect'
 export const TOKEN_FORM_LIMIT_PER_MINUTE = 10
+export const FORM_BODY_LIMIT_BYTES = 8 * 1024
 
 export const KNOWN_CLIENT_REDIRECTS = [
     'https://claude.ai/api/mcp/auth_callback',

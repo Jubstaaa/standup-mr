@@ -16,6 +16,7 @@ import {
     providerFor,
 } from '../accounts/accounts'
 import { errorDetail, errorMessage } from '../errors/errors'
+import { logger } from '../logger/logger'
 import {
     BROKEN_SCHEDULE_RETRY_MS,
     CATCH_UP_LIMIT_MS,
@@ -128,7 +129,7 @@ export async function runDueSchedules(
         try {
             await runSchedule(deps, schedule, stopping)
         } catch (error) {
-            console.error(
+            logger.error(
                 `schedule ${schedule.connectionId}: ${errorDetail(error)}`
             )
         }
@@ -157,7 +158,7 @@ export function startScheduler(
         if (running) return
         running = runDueSchedules(deps, stop.signal)
             .catch((error: unknown) => {
-                console.error(`scheduler tick failed: ${errorDetail(error)}`)
+                logger.error(`scheduler tick failed: ${errorDetail(error)}`)
             })
             .finally(() => {
                 running = undefined
@@ -197,7 +198,7 @@ async function composeDigest(
     results.forEach((result, index) => {
         if (result.status === 'fulfilled') return
         failures.push(result.reason)
-        console.error(
+        logger.error(
             `schedule ${connectionId}: ${accountLabel(accounts, index)} could not be read: ${errorDetail(result.reason)}`
         )
     })
@@ -244,7 +245,7 @@ async function runSchedule(
     try {
         next = nextRunAt(schedule, now)
     } catch (error) {
-        console.error(
+        logger.error(
             `schedule ${connectionId}: next run could not be computed (${errorDetail(error)}); retrying in 24 h`
         )
         deps.store.schedules.markFailed(
@@ -282,7 +283,7 @@ async function runSchedule(
         )
         deps.store.schedules.markSent(connectionId, deps.now(), next, warning)
     } catch (error) {
-        console.error(`schedule ${connectionId} failed: ${errorDetail(error)}`)
+        logger.error(`schedule ${connectionId} failed: ${errorDetail(error)}`)
         const reason = deadline.aborted
             ? `The run took longer than ${describeDuration(deadlineMs)} and was stopped.`
             : stopping.aborted

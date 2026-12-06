@@ -8,6 +8,9 @@ const optional = z
     .transform(value => value || undefined)
 
 const envSchema = z.object({
+    BETTER_AUTH_SECRET: z.string().min(32, {
+        error: 'must be at least 32 characters (openssl rand -base64 32)',
+    }),
     BLOCKED_ADDRESSES: z.string().default(''),
     DATABASE_PATH: z.string().default('/data/standup.db'),
     ENCRYPTION_KEY: z
@@ -20,6 +23,7 @@ const envSchema = z.object({
     GITHUB_CLIENT_SECRET: optional,
     GITLAB_CLIENT_ID: optional,
     GITLAB_CLIENT_SECRET: optional,
+    GLITCHTIP_DSN: optional,
     PORT: z.coerce.number().int().positive().default(3000),
     PUBLIC_URL: z.url(),
 })
@@ -35,6 +39,7 @@ export function loadConfig(
     }
     const values = parsed.data
     return {
+        authSecret: values.BETTER_AUTH_SECRET,
         baseUrl: new URL(values.PUBLIC_URL),
         blockedAddresses: values.BLOCKED_ADDRESSES.split(',')
             .map(address => address.trim())
@@ -50,6 +55,7 @@ export function loadConfig(
             values.GITLAB_CLIENT_ID,
             values.GITLAB_CLIENT_SECRET
         ),
+        glitchtipDsn: values.GLITCHTIP_DSN,
         port: values.PORT,
     }
 }

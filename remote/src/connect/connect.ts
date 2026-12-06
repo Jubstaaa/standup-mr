@@ -1,20 +1,33 @@
-import type { ErrorRequestHandler } from 'express'
+import type { ErrorHandler } from 'hono'
 
-import cookieParser from 'cookie-parser'
-import { Router, urlencoded } from 'express'
-import { rateLimit } from 'express-rate-limit'
+import { Hono } from 'hono'
+import { rateLimiter } from 'hono-rate-limiter'
+import { bodyLimit } from 'hono/body-limit'
+import { routePath } from 'hono/route'
 
 import type { ConnectDeps, PendingHandler } from './connect.deps'
 
 import { errorDetail } from '../errors/errors'
+import { logger } from '../logger/logger'
 import { clientKey } from '../rate-limit/rate-limit'
 import { connectCookie } from './connect-cookie'
 import { renderMessagePage } from './connect-page'
-import { TOKEN_FORM_LIMIT_PER_MINUTE } from './connect.constants'
+import {
+    FORM_BODY_LIMIT_BYTES,
+    TOKEN_FORM_LIMIT_PER_MINUTE,
+} from './connect.constants'
 import { withPending } from './connect.deps'
 import { addPastedToken, chooseHost, registerInstance } from './connect.hosts'
 import { finishUpstreamLogin, startUpstreamLogin } from './connect.login'
-import { cancel, finish, showPage } from './connect.session'
+import {
+    cancel,
+    decideConsent,
+    finish,
+    showConsent,
+    showPage,
+    signIn,
+    start,
+} from './connect.session'
 import {
     removeAccount,
     saveSchedule,
@@ -24,24 +37,27 @@ import {
 
 export type { ConnectDeps } from './connect.deps'
 
-export function createConnectRouter(deps: ConnectDeps): Router {
+export function createConnectRouter(deps: ConnectDeps): Hono {
     const cookieName = connectCookie(deps.baseUrl).name
-    const router = Router()
+    const router = new Hono()
     const pending = (handler: PendingHandler) =>
         withPending(deps, cookieName, handler)
-    const tokenLimit = rateLimit({
+    const tokenLimit = rateLimiter({
         keyGenerator: clientKey,
-        legacyHeaders: false,
         limit: TOKEN_FORM_LIMIT_PER_MINUTE,
-        standardHeaders: 'draft-8',
+        standardHeaders: 'draft-7',
         windowMs: 60_000,
     })
 
-    router.use(cookieParser(), urlencoded({ extended: false, limit: '8kb' }))
-    router.get('/callback/:kind{/:host}', finishUpstreamLogin(deps, cookieName))
+    router.use(bodyLimit({ maxSize: FORM_BODY_LIMIT_BYTES }))
+    router.get('/sign-in', signIn(deps))
+    router.get('/start', start(deps))
+    router.get('/consent', showConsent(deps))
+    router.post('/consent', decideConsent(deps))
+    router.get('/callback/:kind/:host?', finishUpstreamLogin(deps, cookieName))
     router.get('/:pendingId', pending(showPage(deps)))
     router.get(
-        '/:pendingId/link/:kind{/:host}',
+        '/:pendingId/link/:kind/:host?',
         pending(startUpstreamLogin(deps))
     )
     router.post(
@@ -68,23 +84,20 @@ export function createConnectRouter(deps: ConnectDeps): Router {
     )
     router.post('/:pendingId/finish', pending(finish(deps)))
     router.post('/:pendingId/cancel', pending(cancel(deps)))
-    router.use(handleError)
+    router.onError(handleError)
 
     return router
 }
 
-const handleError: ErrorRequestHandler = (error, req, res, next) => {
-    console.error(
-        `connect ${req.method} ${(req.route as undefined | { path?: string })?.path ?? req.path}: ${errorDetail(error)}`
+const handleError: ErrorHandler = (error, c) => {
+    logger.error(
+        `connect ${c.req.method} ${routePath(c)}: ${errorDetail(error)}`
     )
-    if (res.headersSent) {
-        next(error)
-        return
-    }
-    res.status(500).send(
+    return c.html(
         renderMessagePage(
             'Something went wrong',
             'The connect page hit an error. Go back to your app and connect again; if it keeps happening, report it on the support page.'
-        )
+        ),
+        500
     )
 }

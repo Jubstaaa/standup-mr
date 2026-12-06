@@ -6,21 +6,23 @@
         "start": "bun src/index.ts"
     },
     "dependencies": {
-        "@modelcontextprotocol/sdk": "^1.32.1",
+        "@better-auth/mcp": "^1.7.29",
+        "@better-auth/oauth-provider": "^1.7.29",
+        "@hono/bun": "^1.0.1",
+        "@jubstaa/glitchtip": "^1.0.1",
+        "@modelcontextprotocol/server": "^2.4.0",
+        "@sentry/bun": "^11.23.0",
+        "@sentry/hono": "^11.23.0",
         "axios": "^1.20.0",
-        "cookie-parser": "^1.4.7",
+        "better-auth": "^1.7.29",
         "croner": "^11.0.0",
-        "express": "^5.3.0",
-        "express-rate-limit": "^8.7.1",
-        "helmet": "^8.3.0",
+        "hono": "^4.13.23",
+        "hono-rate-limiter": "^0.5.4",
         "ipaddr.js": "^2.5.0",
         "oauth4webapi": "^3.8.8",
         "p-limit": "^7.3.3",
+        "pino": "^10.4.0",
         "simple-icons": "^16.35.0",
         "zod": "^4.6.6"
-    },
-    "devDependencies": {
-        "@types/cookie-parser": "^1.4.10",
-        "@types/express": "^5.0.6"
     }
 }

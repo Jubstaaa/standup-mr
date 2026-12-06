@@ -9,7 +9,7 @@ describe('connectCookie', () => {
             options: {
                 httpOnly: true,
                 path: '/',
-                sameSite: 'lax',
+                sameSite: 'Lax',
                 secure: true,
             },
         })
@@ -21,7 +21,7 @@ describe('connectCookie', () => {
             options: {
                 httpOnly: true,
                 path: '/connect',
-                sameSite: 'lax',
+                sameSite: 'Lax',
                 secure: false,
             },
         })

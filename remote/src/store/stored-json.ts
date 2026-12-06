@@ -1,6 +1,4 @@
-import { z } from 'zod'
-
-export const scopesSchema = z.array(z.string())
+import type { z } from 'zod'
 
 export function parseStored<T>(
     schema: z.ZodType<T>,

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { loadConfig } from './config'
 
 const valid = {
+    BETTER_AUTH_SECRET: 'a-better-auth-secret-of-32-characters',
     ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
     PUBLIC_URL: 'https://standup.example.com',
 }
@@ -14,6 +15,13 @@ describe('loadConfig', () => {
         expect(config.databasePath).toBe('/data/standup.db')
         expect(config.github).toBeUndefined()
         expect(config.blockedAddresses).toEqual([])
+        expect(config.glitchtipDsn).toBeUndefined()
+    })
+
+    test('refuses a Better Auth secret that is too short', () => {
+        expect(() =>
+            loadConfig({ ...valid, BETTER_AUTH_SECRET: 'short' })
+        ).toThrow(/BETTER_AUTH_SECRET/)
     })
 
     test('reads an app only when both id and secret are set', () => {

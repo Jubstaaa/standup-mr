@@ -1,6 +1,4 @@
-import type { ToolCallback } from '@modelcontextprotocol/sdk/server/mcp.js'
-
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
 import { packageVersion } from '../manifest/manifest'
@@ -89,7 +87,7 @@ export interface StandupServerTools<
 interface ToolDefinition<Shape extends z.ZodRawShape> {
     description: string
     inputSchema: Shape
-    run: ToolCallback<Shape>
+    run: (args: z.infer<z.ZodObject<Shape>>) => Promise<ToolResult>
 }
 
 export function createStandupServer<
@@ -107,7 +105,7 @@ export function createStandupServer<
         {
             annotations: STANDUP_TOOL_ANNOTATIONS,
             description: tools.standup.description,
-            inputSchema: tools.standup.inputSchema,
+            inputSchema: z.object(tools.standup.inputSchema),
             title: STANDUP_TOOL_TITLE,
         },
         tools.standup.run
@@ -118,7 +116,7 @@ export function createStandupServer<
         {
             annotations: POST_TOOL_ANNOTATIONS,
             description: tools.post.description,
-            inputSchema: tools.post.inputSchema,
+            inputSchema: z.object(tools.post.inputSchema),
             title: POST_TOOL_TITLE,
         },
         tools.post.run
@@ -137,7 +135,7 @@ export function createStandupServer<
     server.registerPrompt(
         'standup',
         {
-            argsSchema: STANDUP_PROMPT_SCHEMA,
+            argsSchema: z.object(STANDUP_PROMPT_SCHEMA),
             description: STANDUP_PROMPT_DESCRIPTION,
             title: STANDUP_PROMPT_TITLE,
         },

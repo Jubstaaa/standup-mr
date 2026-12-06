@@ -1,28 +1,36 @@
 import type { FetchLike } from '@standup/remote-api'
-import type { Express } from 'express'
 
-import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js'
+import { requireMcpAuth } from '@better-auth/mcp'
+import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider'
+import { glitchtipOptions } from '@jubstaa/glitchtip'
 import {
+    bearerAuthChallengeResponse,
+    createMcpHandler,
     getOAuthProtectedResourceMetadataUrl,
-    mcpAuthRouter,
-} from '@modelcontextprotocol/sdk/server/auth/router.js'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import express from 'express'
-import { rateLimit } from 'express-rate-limit'
-import helmet from 'helmet'
+    OAuthError,
+    OAuthErrorCode,
+} from '@modelcontextprotocol/server'
+import { sentry } from '@sentry/hono/bun'
+import { Hono } from 'hono'
+import { rateLimiter } from 'hono-rate-limiter'
+import { bodyLimit } from 'hono/body-limit'
+import { secureHeaders } from 'hono/secure-headers'
 import { fileURLToPath } from 'node:url'
 
 import type { TokenRefresher } from '../accounts/accounts'
+import type { Auth } from '../auth/auth'
 import type { RemoteConfig } from '../config/config.types'
 import type { HostCheck, Lookup } from '../ssrf/ssrf'
 import type { Store } from '../store/store'
 import type { Upstream } from '../upstream/upstream'
 
 import { createTokenRefresher } from '../accounts/accounts'
+import { connectionIdFor } from '../auth/auth'
+import { AUTH_BASE_PATH } from '../auth/auth.constants'
 import { createConnectRouter } from '../connect/connect'
 import { renderLandingPage } from '../connect/connect-page'
 import { errorMessage } from '../errors/errors'
-import { StandupOAuthProvider } from '../oauth/oauth'
+import { logger } from '../logger/logger'
 import { renderPrivacyPage, renderSupportPage } from '../pages/pages'
 import { clientKey } from '../rate-limit/rate-limit'
 import {
@@ -35,8 +43,9 @@ import { MAX_RESPONSE_BYTES } from '../ssrf/ssrf.constants'
 import { createRemoteServer } from '../tools/tools'
 import { createUpstream } from '../upstream/upstream'
 import {
-    ICON_CACHE,
+    ICON_CACHE_SECONDS,
     ICON_ROUTES,
+    MCP_BODY_LIMIT_BYTES,
     MCP_CALLS_PER_MINUTE,
 } from './server.constants'
 
@@ -57,8 +66,8 @@ export interface Services {
 }
 
 interface McpMount {
+    auth: Auth
     mcpUrl: URL
-    provider: StandupOAuthProvider
     services: Services
     store: Store
 }
@@ -66,30 +75,36 @@ interface McpMount {
 export function createApp(
     config: RemoteConfig,
     store: Store,
+    auth: Auth,
     services: Services = createServices(config, store)
-): Express {
-    const app = express()
+): Hono {
+    const app = new Hono()
     const mcpUrl = new URL('/mcp', config.baseUrl)
-    const provider = new StandupOAuthProvider(store, {
-        mcpUrl,
-        now: services.now,
-        siteUrl: config.baseUrl,
-    })
 
+    app.use(sentry(app, { ...glitchtipOptions, dsn: config.glitchtipDsn }))
     mountIcons(app)
     app.use(
-        helmet({
+        secureHeaders({
             contentSecurityPolicy: {
-                directives: { formAction: null, frameAncestors: ["'none'"] },
+                defaultSrc: ["'self'"],
+                frameAncestors: ["'none'"],
+                imgSrc: ["'self'", 'data:'],
+                styleSrc: ["'self'", "'unsafe-inline'"],
             },
             crossOriginOpenerPolicy: false,
         })
     )
     mountPublicPages(app, store, mcpUrl)
-    mountOAuth(app, config, provider, mcpUrl)
-    app.use(
+    app.on(['GET', 'POST'], `${AUTH_BASE_PATH}/*`, c => auth.handler(c.req.raw))
+    const serverMetadata = oauthProviderAuthServerMetadata(auth)
+    app.get('/.well-known/oauth-authorization-server', c =>
+        serverMetadata(c.req.raw)
+    )
+    app.get('/.well-known/*', c => auth.handler(c.req.raw))
+    app.route(
         '/connect',
         createConnectRouter({
+            auth,
             baseUrl: config.baseUrl,
             fetchImpl: services.fetchImpl,
             freshAccessToken: services.freshAccessToken,
@@ -100,7 +115,7 @@ export function createApp(
             upstream: services.upstream,
         })
     )
-    mountMcp(app, { mcpUrl, provider, services, store })
+    mountMcp(app, { auth, mcpUrl, services, store })
 
     return app
 }
@@ -133,120 +148,111 @@ export function createServices(
     }
 }
 
-function mountIcons(app: Express): void {
+function mountIcons(app: Hono): void {
     for (const [route, file] of Object.entries(ICON_ROUTES)) {
-        app.get(route, (_req, res) => {
-            res.sendFile(file, { maxAge: ICON_CACHE, root: ASSETS_DIR })
-        })
+        app.get(
+            route,
+            () =>
+                new Response(Bun.file(`${ASSETS_DIR}${file}`), {
+                    headers: {
+                        'Cache-Control': `public, max-age=${ICON_CACHE_SECONDS}`,
+                    },
+                })
+        )
     }
 }
 
-function mountMcp(
-    app: Express,
-    { mcpUrl, provider, services, store }: McpMount
-): void {
+function mountMcp(app: Hono, { auth, mcpUrl, services, store }: McpMount) {
     const { fetchImpl, freshAccessToken, now } = services
-    const toolLimit = rateLimit({
-        keyGenerator: req => {
-            const connectionId = req.auth?.extra?.connectionId
-            return typeof connectionId === 'string'
-                ? connectionId
-                : clientKey(req)
-        },
-        legacyHeaders: false,
-        limit: MCP_CALLS_PER_MINUTE,
-        standardHeaders: 'draft-8',
-        windowMs: 60_000,
-    })
-
-    app.post(
-        '/mcp',
-        requireBearerAuth({
-            resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(mcpUrl),
-            verifier: provider,
-        }),
-        toolLimit,
-        express.json({ limit: '256kb' }),
-        async (req, res) => {
-            const connectionId = req.auth?.extra?.connectionId
+    const mcp = createMcpHandler(
+        ctx => {
+            const connectionId = ctx.authInfo?.extra?.connectionId
             if (typeof connectionId !== 'string') {
-                res.status(401).json({ error: 'invalid_token' })
-                return
+                throw new TypeError(
+                    'The MCP request reached the server without a connection.'
+                )
             }
-            const server = createRemoteServer({
+            return createRemoteServer({
                 connectionId,
                 fetchImpl,
                 freshAccessToken,
                 now,
                 store,
             })
-            const transport = new StreamableHTTPServerTransport({
-                enableJsonResponse: true,
-            })
-            res.on('close', () => {
-                void transport.close()
-                void server.close()
-            })
-            await server.connect(transport)
-            await transport.handleRequest(req, res, req.body)
+        },
+        {
+            onerror: error => {
+                logger.error(`MCP request failed: ${errorMessage(error)}`)
+            },
         }
     )
+    const serve = requireMcpAuth(
+        auth,
+        (request, claims) => {
+            const connectionId = connectionIdFor(
+                claims.sub ?? '',
+                typeof claims.azp === 'string' ? claims.azp : ''
+            )
+            if (!store.connections.isActive(connectionId)) {
+                return bearerAuthChallengeResponse(
+                    new OAuthError(
+                        OAuthErrorCode.InvalidToken,
+                        'The connection behind this token no longer exists.'
+                    ),
+                    {
+                        resourceMetadataUrl:
+                            getOAuthProtectedResourceMetadataUrl(mcpUrl),
+                    }
+                )
+            }
+            store.connections.touch(connectionId, now())
+            return mcp.fetch(request, {
+                authInfo: {
+                    clientId: typeof claims.azp === 'string' ? claims.azp : '',
+                    extra: { connectionId },
+                    scopes: [],
+                    token: '',
+                },
+            })
+        },
+        { resource: mcpUrl.href }
+    )
 
-    app.all('/mcp', (_req, res) => {
-        res.status(405)
-            .set('Allow', 'POST')
-            .json({
+    app.post(
+        '/mcp',
+        rateLimiter({
+            keyGenerator: clientKey,
+            limit: MCP_CALLS_PER_MINUTE,
+            standardHeaders: 'draft-7',
+            windowMs: 60_000,
+        }),
+        bodyLimit({ maxSize: MCP_BODY_LIMIT_BYTES }),
+        c => serve(c.req.raw)
+    )
+    app.all('/mcp', c =>
+        c.json(
+            {
                 error: { code: -32000, message: 'Method not allowed.' },
                 id: null,
                 jsonrpc: '2.0',
-            })
-    })
-}
-
-function mountOAuth(
-    app: Express,
-    config: RemoteConfig,
-    provider: StandupOAuthProvider,
-    mcpUrl: URL
-): void {
-    const authLimit = { keyGenerator: clientKey }
-    app.use(
-        mcpAuthRouter({
-            authorizationOptions: { rateLimit: authLimit },
-            clientRegistrationOptions: { rateLimit: authLimit },
-            issuerUrl: config.baseUrl,
-            provider,
-            resourceName: 'standup-mr',
-            resourceServerUrl: mcpUrl,
-            revocationOptions: { rateLimit: authLimit },
-            serviceDocumentationUrl: new URL(
-                'https://github.com/Jubstaaa/standup-mr'
-            ),
-            tokenOptions: { rateLimit: authLimit },
-        })
+            },
+            405,
+            { Allow: 'POST' }
+        )
     )
 }
 
-function mountPublicPages(app: Express, store: Store, mcpUrl: URL): void {
-    app.get('/health', (_req, res) => {
+function mountPublicPages(app: Hono, store: Store, mcpUrl: URL): void {
+    app.get('/health', c => {
         try {
             store.ping()
-            res.json({ ok: true })
+            return c.json({ ok: true })
         } catch (cause) {
-            console.error(`health check failed: ${errorMessage(cause)}`)
-            res.status(503).json({ ok: false })
+            logger.error(`health check failed: ${errorMessage(cause)}`)
+            return c.json({ ok: false }, 503)
         }
     })
-
-    app.get('/', (_req, res) => {
-        res.send(renderLandingPage(mcpUrl.href))
-    })
-
-    app.get('/privacy', (_req, res) => {
-        res.send(renderPrivacyPage())
-    })
-
-    app.get('/support', (_req, res) => {
-        res.send(renderSupportPage())
-    })
+    app.get('/', c => c.html(renderLandingPage(mcpUrl.href)))
+    app.get('/privacy', c => c.html(renderPrivacyPage()))
+    app.get('/support', c => c.html(renderSupportPage()))
 }
