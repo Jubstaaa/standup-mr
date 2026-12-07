@@ -10,7 +10,7 @@ WORKDIR /app
 
 COPY package.json bun.lock ./
 COPY remote/package.json remote/package.json
-RUN bun install --frozen-lockfile --production
+RUN bun install --frozen-lockfile --production --omit=peer
 
 COPY src src
 COPY skills skills
