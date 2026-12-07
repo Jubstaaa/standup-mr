@@ -20,10 +20,9 @@ import * as api from './index'
 
 const EXPECTED_RUNTIME_API = {
     ApiError: 'class/2',
+    apiFailure: 'function/3',
     approvedBy: 'function/2',
-    assertUsable: 'function/2',
     buildReport: 'function/2',
-    buildUrl: 'function/3',
     chooseKind: 'function/0',
     classify: 'function/2',
     ConfigError: 'class/1',
@@ -57,8 +56,7 @@ const EXPECTED_RUNTIME_API = {
     resolveHost: 'function/3',
     resolveToken: 'function/4',
     RETRY_ATTEMPTS: 'number',
-    RETRY_BACKOFF_MS: 'object',
-    sendWithRetry: 'function/4',
+    retryingFetch: 'function/1',
     STALE_DAYS: 'number',
     toChatDigest: 'function/1',
     toChatText: 'function/2',
@@ -84,9 +82,8 @@ describe('package entry point', () => {
         expect(actual).toEqual(EXPECTED_RUNTIME_API)
     })
 
-    it('keeps the retry constants at their published values', () => {
+    it('keeps the retry attempts at their published value', () => {
         expect(api.RETRY_ATTEMPTS).toBe(3)
-        expect(api.RETRY_BACKOFF_MS).toEqual([250, 750])
     })
 
     it('exports every public type', () => {

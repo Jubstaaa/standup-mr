@@ -24,6 +24,21 @@ function gitlabMrs() {
     }))
 }
 
+function pullDetails() {
+    return Object.fromEntries(
+        Array.from({ length: ITEMS }, (_, n) => [
+            `/pulls/${n + 1}`,
+            {
+                base: { ref: 'main', repo: { id: 1 } },
+                draft: false,
+                head: { ref: 'b', sha: `sha${n + 1}` },
+                number: n + 1,
+                updated_at: '2026-08-27T10:00:00Z',
+            },
+        ])
+    )
+}
+
 function searchItems() {
     return Array.from({ length: ITEMS }, (_, n) => ({
         html_url: `https://github.com/acme/web/pull/${n + 1}`,
@@ -55,7 +70,7 @@ describe('provider fan-out', () => {
     it('caps concurrent GitHub review lookups', async () => {
         const { impl, peak } = trackingFetch({
             'reviews': [],
-            'search/issues': { items: searchItems() },
+            'search/issues': { items: searchItems(), total_count: ITEMS },
         })
         const gh = new GitHubProvider('github.com', 't', impl)
 
@@ -106,7 +121,8 @@ describe('provider fan-out', () => {
         const github = trackingFetch({
             'check-runs': { check_runs: [] },
             'reviews': [],
-            'search/issues': { items: searchItems() },
+            'search/issues': { items: searchItems(), total_count: ITEMS },
+            ...pullDetails(),
         })
         const gitlab = trackingFetch({
             'discussions': [],

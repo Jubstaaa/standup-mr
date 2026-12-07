@@ -28,7 +28,7 @@ function respond(routes: Record<string, unknown>, url: string): Response {
         }
         return typeof payload === 'string'
             ? new Response(payload, { status: 200 })
-            : new Response(JSON.stringify(payload), { status: 200 })
+            : Response.json(payload)
     }
-    return new Response('[]', { status: 200 })
+    return Response.json([])
 }

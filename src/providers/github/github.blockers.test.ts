@@ -169,15 +169,7 @@ describe('getBlockers', () => {
         const gh = new GitHubProvider(
             'github.com',
             't',
-            routedFetch({
-                '/pulls/6': {
-                    draft: false,
-                    html_url: 'u',
-                    number: 6,
-                    title: 't',
-                    updated_at: '2026-08-25T09:00:00Z',
-                },
-            })
+            async () => new Response(null, { status: 404 })
         )
 
         const [blocker] = await gh.getBlockers([pr()])

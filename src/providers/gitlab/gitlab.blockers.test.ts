@@ -98,7 +98,7 @@ describe('getBlockers', () => {
 
         await gl.getBlockers([mr()])
 
-        expect(decodeURIComponent(urls[0]!)).toContain('scope[]=failed')
+        expect(new URL(urls[0]!).searchParams.get('scope')).toBe('failed')
     })
 
     it('reports an undiagnosed blocker when the jobs endpoint stays unusable', async () => {

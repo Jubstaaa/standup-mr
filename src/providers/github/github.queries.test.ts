@@ -117,7 +117,11 @@ describe('getEvents', () => {
                 })
             }
             pages.push(url)
-            return new Response(JSON.stringify(full), { status: 200 })
+            const next = new URL(url)
+            next.searchParams.set('page', String(pages.length + 1))
+            return Response.json(full, {
+                headers: { link: `<${next.href}>; rel="next"` },
+            })
         }
         const gh = new GitHubProvider('github.com', 't', fetchImpl)
 
@@ -250,7 +254,9 @@ describe('getMyMrs', () => {
                     status: 200,
                 })
             }
-            return new Response(JSON.stringify({ items: [] }), { status: 200 })
+            return new Response(JSON.stringify({ items: [], total_count: 0 }), {
+                status: 200,
+            })
         }
         const gh = new GitHubProvider('github.com', 't', fetchImpl)
 
@@ -317,6 +323,7 @@ describe('getMyMrs', () => {
                             updated_at: '2026-08-27T09:00:00Z',
                         },
                     ],
+                    total_count: 1,
                 },
             })
         )
@@ -354,6 +361,7 @@ describe('getMyMrs', () => {
                                 updated_at: '2026-08-27T09:00:00Z',
                             },
                         ],
+                        total_count: 1,
                     }),
                     { status: 200 }
                 )
@@ -417,6 +425,7 @@ describe('getReviews', () => {
                             user: { login: 'teammate' },
                         },
                     ],
+                    total_count: 1,
                 },
             })
         )
@@ -436,7 +445,9 @@ describe('getReviews', () => {
         const urls: string[] = []
         const fetchImpl: FetchLike = async (url: string) => {
             urls.push(url)
-            return new Response(JSON.stringify({ items: [] }), { status: 200 })
+            return new Response(JSON.stringify({ items: [], total_count: 0 }), {
+                status: 200,
+            })
         }
         const gh = new GitHubProvider('github.com', 't', fetchImpl)
 
@@ -463,6 +474,7 @@ describe('getReviews', () => {
                             user: { login: 'teammate' },
                         },
                     ],
+                    total_count: 1,
                 },
             })
         )
@@ -498,6 +510,7 @@ describe('getReviews', () => {
                             user: { login: 'teammate' },
                         },
                     ],
+                    total_count: 1,
                 },
             })
         )

@@ -24,11 +24,9 @@ export {
 } from './providers/base/diagnosis'
 export {
     ApiError,
-    assertUsable,
-    buildUrl,
+    apiFailure,
     RETRY_ATTEMPTS,
-    RETRY_BACKOFF_MS,
-    sendWithRetry,
+    retryingFetch,
     unreachable,
 } from './providers/base/http'
 export { GitHubProvider } from './providers/github/github'

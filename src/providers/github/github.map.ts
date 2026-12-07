@@ -12,7 +12,7 @@ export function mapEvent(raw: RawEvent): ActivityEvent {
 
     return {
         action: actionFor(type, payload),
-        at: localAt(raw.created_at),
+        at: localAt(raw.created_at ?? ''),
         branch: (payload.ref ?? '').replace(/^refs\/heads\//, ''),
         commits: payload.size ?? 0,
         commitTitle: lastCommitTitle(payload.commits ?? []),

@@ -1,17 +1,24 @@
-import type { FetchLike } from '#standup.types'
-
 import { describe, expect, it } from 'bun:test'
 
 import { GitHubProvider } from '../github/github'
 import { GitLabProvider } from '../gitlab/gitlab'
 import {
     ApiError,
+    cappedJsonFetch,
     JSON_BYTES_CAP,
     LOG_BYTES_CAP,
-    readJsonCapped,
-    readJsonResponse,
     readTail,
+    tailTextFetch,
 } from './http'
+
+async function readJson(
+    response: Response,
+    maxBytes: number = JSON_BYTES_CAP
+): Promise<unknown> {
+    const fetchJson = cappedJsonFetch(async () => response, 'h', maxBytes)
+    const capped = await fetchJson('https://h/api/v4/events')
+    return capped.status === 200 ? await capped.json() : null
+}
 
 function streamed(text: string, init: ResponseInit = {}): Response {
     const bytes = new TextEncoder().encode(text)
@@ -40,18 +47,18 @@ describe('readTail', () => {
     })
 })
 
-describe('readJsonCapped', () => {
+describe('cappedJsonFetch', () => {
     it('parses a body under the cap', async () => {
-        await expect(
-            readJsonCapped(streamed('{"a":1}'), 100, 'h', 'user')
-        ).resolves.toEqual({ a: 1 })
+        await expect(readJson(streamed('{"a":1}'), 100)).resolves.toEqual({
+            a: 1,
+        })
     })
 
     it('refuses a body over the cap instead of buffering it', async () => {
         const body = JSON.stringify({ blob: 'x'.repeat(5000) })
-        await expect(
-            readJsonCapped(streamed(body), 1000, 'h', 'events')
-        ).rejects.toThrow(/h sent more than 1000 bytes for events/)
+        await expect(readJson(streamed(body), 1000)).rejects.toThrow(
+            /h sent more than 1000 bytes for \/api\/v4\/events/
+        )
     })
 
     it('stops pulling the stream once the cap is crossed', async () => {
@@ -63,104 +70,32 @@ describe('readJsonCapped', () => {
             },
         })
 
-        await expect(
-            readJsonCapped(new Response(body), 1000, 'h', 'events')
-        ).rejects.toThrow(/sent more than 1000 bytes/)
+        await expect(readJson(new Response(body), 1000)).rejects.toThrow(
+            /sent more than 1000 bytes/
+        )
         expect(pulled).toBeLessThan(10)
-    })
-
-    it('treats a response without a body as not JSON', async () => {
-        await expect(
-            readJsonCapped(new Response(null), 1000, 'h', 'user')
-        ).rejects.toThrow(/not JSON/)
     })
 
     it('names a non-JSON answer without echoing the parser error', async () => {
         const page = streamed('<html>sign in</html>', {
             headers: { 'content-type': 'text/html' },
         })
-        const failure = readJsonCapped(page, 1000, 'h', 'user')
+        const failure = readJson(page, 1000)
 
         await expect(failure).rejects.toBeInstanceOf(ApiError)
         await expect(failure).rejects.toThrow(
-            'h answered user with something that is not JSON (content-type text/html).'
-        )
-    })
-})
-
-describe('provider body caps', () => {
-    const huge = `${'x'.repeat(LOG_BYTES_CAP + 10_000)}\nerror: boom`
-
-    it('caps a GitHub job log fetched from its blob redirect', async () => {
-        const fetchImpl: FetchLike = async url =>
-            url.startsWith('https://blob.example.com')
-                ? streamed(huge)
-                : new Response(null, {
-                      headers: { location: 'https://blob.example.com/log' },
-                      status: 302,
-                  })
-        const gh = new GitHubProvider('github.com', 't', fetchImpl)
-
-        const log = await gh.getLogText('repos/a/b/actions/jobs/1/logs')
-
-        expect(log).toStartWith('[log truncated to its last 2 MiB]\n')
-        expect(log.endsWith('error: boom')).toBe(true)
-    })
-
-    it('caps a GitHub job log served inline', async () => {
-        const gh = new GitHubProvider('github.com', 't', async () =>
-            streamed(huge)
-        )
-
-        const log = await gh.getLogText('repos/a/b/actions/jobs/1/logs')
-
-        expect(log).toStartWith('[log truncated')
-    })
-
-    it('caps a GitLab job trace', async () => {
-        const gl = new GitLabProvider('h', 't', async () => streamed(huge))
-
-        const trace = await gl.getText('projects/1/jobs/2/trace')
-
-        expect(trace).toStartWith('[log truncated to its last 2 MiB]\n')
-        expect(trace.endsWith('error: boom')).toBe(true)
-    })
-
-    it('refuses an oversized GitLab json response', async () => {
-        const body = JSON.stringify(['x'.repeat(JSON_BYTES_CAP)])
-        const gl = new GitLabProvider('h', 't', async () => streamed(body))
-
-        await expect(gl.getJson('events')).rejects.toThrow(
-            /sent more than 8 MiB for events/
+            'h answered /api/v4/events with something that is not JSON (content-type text/html).'
         )
     })
 
-    it('refuses an oversized GitHub json response', async () => {
-        const body = JSON.stringify(['x'.repeat(JSON_BYTES_CAP)])
-        const gh = new GitHubProvider('github.com', 't', async () =>
-            streamed(body)
+    it('keeps the status and body of a failed request for the caller', async () => {
+        const fetchJson = cappedJsonFetch(
+            async () => new Response('{"message":"404"}', { status: 404 }),
+            'h'
         )
-
-        await expect(gh.getJson('user')).rejects.toThrow(/sent more than/)
-    })
-})
-
-describe('readJsonResponse', () => {
-    it('parses a body within the JSON cap', async () => {
-        expect(
-            await readJsonResponse(
-                streamed('{"a":1}'),
-                'git.example.com',
-                'user'
-            )
-        ).toEqual({ a: 1 })
-    })
-
-    it('keeps the cap message when a body is too large', async () => {
-        const big = streamed(`"${'x'.repeat(JSON_BYTES_CAP)}"`)
-        await expect(
-            readJsonResponse(big, 'git.example.com', 'user')
-        ).rejects.toThrow(/more than 8 MiB/)
+        const answer = await fetchJson('https://h/api/v4/user')
+        expect(answer.status).toBe(404)
+        expect(answer.url).toBe('https://h/api/v4/user')
     })
 
     it('reports a connection that drops mid-body as unreachable', async () => {
@@ -170,15 +105,61 @@ describe('readJsonResponse', () => {
                 controller.error(new Error('socket hang up'))
             },
         })
-        const error = await readJsonResponse(
-            new Response(body),
-            'git.example.com',
-            'user'
-        ).catch((caught: unknown) => caught)
-        expect(error).toBeInstanceOf(ApiError)
-        expect(String(error)).toMatch(
-            /Could not reach git\.example\.com: socket hang up/
+        const error = await readJson(new Response(body)).catch(
+            (caught: unknown) => caught
         )
+        expect(error).toBeInstanceOf(ApiError)
+        expect(String(error)).toMatch(/Could not reach h: socket hang up/)
+    })
+})
+
+describe('tailTextFetch', () => {
+    it('keeps the last bytes of an oversized log', async () => {
+        const huge = `${'x'.repeat(LOG_BYTES_CAP + 10_000)}\nerror: boom`
+        const fetchLog = tailTextFetch(async () => streamed(huge), 'h')
+
+        const log = await (await fetchLog('https://h/log')).text()
+
+        expect(log).toStartWith('[log truncated to its last 2 MiB]\n')
+        expect(log.endsWith('error: boom')).toBe(true)
+    })
+
+    it('passes a failed response through untouched', async () => {
+        const fetchLog = tailTextFetch(
+            async () => new Response(null, { status: 404 }),
+            'h'
+        )
+        expect((await fetchLog('https://h/log')).status).toBe(404)
+    })
+})
+
+describe('provider body caps', () => {
+    it('caps a GitLab job trace', async () => {
+        const huge = `${'x'.repeat(LOG_BYTES_CAP + 10_000)}\nerror: boom`
+        const gl = new GitLabProvider('h', 't', async () => streamed(huge))
+
+        const trace = await gl.getText(1, 2)
+
+        expect(trace).toStartWith('[log truncated to its last 2 MiB]\n')
+        expect(trace.endsWith('error: boom')).toBe(true)
+    })
+
+    it('refuses an oversized GitLab json response', async () => {
+        const body = JSON.stringify(['x'.repeat(JSON_BYTES_CAP)])
+        const gl = new GitLabProvider('h', 't', async () => streamed(body))
+
+        await expect(gl.getIdentity()).rejects.toThrow(
+            /sent more than 8 MiB for \/api\/v4\/user/
+        )
+    })
+
+    it('refuses an oversized GitHub json response', async () => {
+        const body = JSON.stringify(['x'.repeat(JSON_BYTES_CAP)])
+        const gh = new GitHubProvider('github.com', 't', async () =>
+            streamed(body)
+        )
+
+        await expect(gh.getIdentity()).rejects.toThrow(/sent more than/)
     })
 })
 
@@ -211,18 +192,16 @@ describe('memory bound', () => {
     it('stops pulling a JSON body once it passes the cap', async () => {
         const source = pulledOnDemand(100 * MIB)
 
-        await expect(
-            readJsonCapped(source.response, MIB, 'h', 'events')
-        ).rejects.toThrow(/more than 1 MiB/)
+        await expect(readJson(source.response, MIB)).rejects.toThrow(
+            /more than 1 MiB/
+        )
         expect(source.produced()).toBeLessThanOrEqual(MIB + 2 * 64 * 1024)
     })
 
     it('cancels the body after a capped read', async () => {
         const source = pulledOnDemand(100 * MIB)
 
-        await expect(
-            readJsonCapped(source.response, MIB, 'h', 'events')
-        ).rejects.toThrow()
+        await expect(readJson(source.response, MIB)).rejects.toThrow()
         expect(source.cancelled()).toBe(true)
     })
 })

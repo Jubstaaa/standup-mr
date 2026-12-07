@@ -224,9 +224,12 @@ describe('main', () => {
                 })
             }
             if (target.includes('search/issues')) {
-                return new Response(JSON.stringify({ items: [] }), {
-                    status: 200,
-                })
+                return new Response(
+                    JSON.stringify({ items: [], total_count: 0 }),
+                    {
+                        status: 200,
+                    }
+                )
             }
             return new Response('[]', { status: 200 })
         }) as typeof fetch

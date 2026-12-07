@@ -11,13 +11,6 @@ export interface RawEvent {
     target_type?: string
 }
 
-export interface RawJob {
-    id: number
-    name: string
-    stage: string
-    status: string
-}
-
 export interface RawMr {
     author: { name: string }
     detailed_merge_status?: null | string
