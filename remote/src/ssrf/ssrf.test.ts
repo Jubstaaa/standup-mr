@@ -79,6 +79,9 @@ describe('isPublicAddress', () => {
         '64:ff9b::7f00:1',
         '2002:7f00:1::',
         '::7f00:1',
+        '4000::1',
+        'fec0::1',
+        'ff02::1',
         'not-an-ip',
     ])('refuses %s', address => {
         expect(isPublicAddress(address)).toBe(false)

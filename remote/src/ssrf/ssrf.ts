@@ -20,6 +20,8 @@ import {
 } from './ssrf.constants'
 import { streamedBody } from './streamed-body'
 
+const IPV6_GLOBAL_UNICAST = ipaddr.IPv6.parseCIDR('2000::/3')
+
 export type HostCheck = ReturnType<typeof createHostCheck>
 
 export type HostErrorCode =
@@ -151,11 +153,11 @@ export function isPublicAddress(
     if (!ipaddr.isValid(address)) return false
     const parsed = ipaddr.process(address)
 
-    const isIpv4Compatible =
-        parsed.kind() === 'ipv6' && parsed.match(ipaddr.parse('::'), 96)
+    const isGlobalUnicast =
+        parsed.kind() === 'ipv4' || parsed.match(...IPV6_GLOBAL_UNICAST)
     return (
         parsed.range() === 'unicast' &&
-        !isIpv4Compatible &&
+        isGlobalUnicast &&
         !blocked.has(parsed.toString())
     )
 }
