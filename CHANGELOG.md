@@ -4,6 +4,22 @@ All notable changes to standup-mr are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0](https://github.com/Jubstaaa/standup-mr/compare/v1.3.0...v2.0.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* the library entry no longer exports assertUsable, buildUrl, sendWithRetry and RETRY_BACKOFF_MS; use apiFailure and retryingFetch instead. GitHubProvider drops getJson, getPaged and getSearch, GitLabProvider drops getJson and getPaged, GitHubProvider.getLogText now takes (project, jobId) and GitLabProvider.getText takes (projectId, jobId). The CLI, the JSON output, the MCP tools and the environment variables are unchanged.
+
+### Bug Fixes
+
+* **remote:** treat only IPv6 global unicast as a public address ([#140](https://github.com/Jubstaaa/standup-mr/issues/140)) ([848b173](https://github.com/Jubstaaa/standup-mr/commit/848b1734e77bc47b8fe5af6e6bb97cfd255abe42))
+
+
+### Code Refactoring
+
+* talk to GitHub and GitLab through octokit and gitbeaker ([ca2c97b](https://github.com/Jubstaaa/standup-mr/commit/ca2c97b1161702c5e370e4e3ddc3848134cb5b17))
+
 ## [1.3.0](https://github.com/Jubstaaa/standup-mr/compare/v1.2.3...v1.3.0) (2026-12-06)
 
 
