@@ -1,4 +1,11 @@
 {
     "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-    "extends": ["github>Jubstaaa/configs"]
+    "extends": ["github>Jubstaaa/configs"],
+    "packageRules": [
+        {
+            "description": "gitbeaker 44 requires Node 24.16 and this package still supports Node 22.",
+            "matchPackageNames": ["@gitbeaker/**"],
+            "allowedVersions": "<44"
+        }
+    ]
 }
