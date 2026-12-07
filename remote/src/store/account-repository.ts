@@ -1,119 +1,127 @@
-import type { Database } from 'bun:sqlite'
-
+import { and, eq, isNull, lte, or } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 
 import type { Account, NewAccount } from '../accounts/accounts.types'
 import type { UpstreamTokens } from '../upstream/upstream.types'
+import type { StoreDb } from './store.types'
 
 import { open, seal } from '../crypto/crypto'
+import { accounts } from './schema'
 
-interface AccountRow {
-    access_token: string
-    connection_id: string
-    expires_at: null | number
-    host: string
-    id: string
-    provider: Account['provider']
-    refresh_token: null | string
-    source: Account['source']
-    username: string
-}
+type AccountRow = typeof accounts.$inferSelect
 
 export class AccountRepository {
     constructor(
-        private readonly db: Database,
+        private readonly db: StoreDb,
         private readonly key: Buffer
     ) {}
 
     add(account: NewAccount): Account {
-        this.db
-            .query(
-                `INSERT INTO accounts (id, connection_id, provider, host, username, source,
-                 access_token, refresh_token, expires_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                 ON CONFLICT (connection_id, provider, host) DO UPDATE SET
-                 username = excluded.username, source = excluded.source,
-                 access_token = excluded.access_token,
-                 refresh_token = excluded.refresh_token, expires_at = excluded.expires_at`
-            )
-            .run(
-                randomUUID(),
-                account.connectionId,
-                account.provider,
-                account.host,
-                account.username,
-                account.source,
-                seal(this.key, account.accessToken),
-                account.refreshToken
-                    ? seal(this.key, account.refreshToken)
-                    : null,
-                account.expiresAt
-            )
-        const saved = this.list(account.connectionId).find(
-            a => a.provider === account.provider && a.host === account.host
-        )
+        const secrets = {
+            accessToken: seal(this.key, account.accessToken),
+            expiresAt: account.expiresAt,
+            refreshToken: account.refreshToken
+                ? seal(this.key, account.refreshToken)
+                : null,
+            source: account.source,
+            username: account.username,
+        }
+        const [saved] = this.db
+            .insert(accounts)
+            .values({
+                ...secrets,
+                connectionId: account.connectionId,
+                host: account.host,
+                id: randomUUID(),
+                provider: account.provider,
+            })
+            .onConflictDoUpdate({
+                set: secrets,
+                target: [
+                    accounts.connectionId,
+                    accounts.provider,
+                    accounts.host,
+                ],
+            })
+            .returning()
+            .all()
         if (!saved) throw new Error('The account was not saved.')
-        return saved
+        return this.toAccount(saved)
     }
 
     claimRefresh(accountId: string, now: number, until: number): boolean {
-        return (
-            this.db
-                .query(
-                    `UPDATE accounts SET refresh_claimed_until = ? WHERE id = ?
-                     AND (refresh_claimed_until IS NULL OR refresh_claimed_until <= ?)`
+        const claimed = this.db
+            .update(accounts)
+            .set({ refreshClaimedUntil: until })
+            .where(
+                and(
+                    eq(accounts.id, accountId),
+                    or(
+                        isNull(accounts.refreshClaimedUntil),
+                        lte(accounts.refreshClaimedUntil, now)
+                    )
                 )
-                .run(until, accountId, now).changes === 1
-        )
+            )
+            .returning({ id: accounts.id })
+            .all()
+        return claimed.length === 1
     }
 
     get(accountId: string): Account | undefined {
         const row = this.db
-            .query<AccountRow, [string]>('SELECT * FROM accounts WHERE id = ?')
-            .get(accountId)
+            .select()
+            .from(accounts)
+            .where(eq(accounts.id, accountId))
+            .get()
         return row ? this.toAccount(row) : undefined
     }
 
     list(connectionId: string): Account[] {
         return this.db
-            .query<AccountRow, [string]>(
-                'SELECT * FROM accounts WHERE connection_id = ? ORDER BY provider, host'
-            )
-            .all(connectionId)
+            .select()
+            .from(accounts)
+            .where(eq(accounts.connectionId, connectionId))
+            .orderBy(accounts.provider, accounts.host)
+            .all()
             .map(row => this.toAccount(row))
     }
 
     releaseRefresh(accountId: string): void {
         this.db
-            .query(
-                'UPDATE accounts SET refresh_claimed_until = NULL WHERE id = ?'
-            )
-            .run(accountId)
+            .update(accounts)
+            .set({ refreshClaimedUntil: null })
+            .where(eq(accounts.id, accountId))
+            .run()
     }
 
     remove(connectionId: string, accountId: string): void {
         this.db
-            .query('DELETE FROM accounts WHERE connection_id = ? AND id = ?')
-            .run(connectionId, accountId)
+            .delete(accounts)
+            .where(
+                and(
+                    eq(accounts.connectionId, connectionId),
+                    eq(accounts.id, accountId)
+                )
+            )
+            .run()
     }
 
     updateTokens(accountId: string, tokens: UpstreamTokens): void {
-        const result = this.db
-            .query(
-                `UPDATE accounts SET access_token = ?,
-                 refresh_token = COALESCE(?, refresh_token), expires_at = ?,
-                 refresh_claimed_until = NULL WHERE id = ?`
-            )
-            .run(
-                seal(this.key, tokens.accessToken),
-                tokens.refreshToken
-                    ? seal(this.key, tokens.refreshToken)
-                    : null,
-                tokens.expiresAt,
-                accountId
-            )
+        const updated = this.db
+            .update(accounts)
+            .set({
+                accessToken: seal(this.key, tokens.accessToken),
+                expiresAt: tokens.expiresAt,
+                refreshClaimedUntil: null,
+                ...(tokens.refreshToken
+                    ? { refreshToken: seal(this.key, tokens.refreshToken) }
+                    : {}),
+            })
+            .where(eq(accounts.id, accountId))
+            .returning({ id: accounts.id })
+            .all()
 
-        if (result.changes !== 1) {
+        if (updated.length !== 1) {
             throw new Error(
                 `Account ${accountId} is missing; tokens not saved.`
             )
@@ -122,14 +130,14 @@ export class AccountRepository {
 
     private toAccount(row: AccountRow): Account {
         return {
-            accessToken: open(this.key, row.access_token),
-            connectionId: row.connection_id,
-            expiresAt: row.expires_at,
+            accessToken: open(this.key, row.accessToken),
+            connectionId: row.connectionId,
+            expiresAt: row.expiresAt,
             host: row.host,
             id: row.id,
             provider: row.provider,
-            refreshToken: row.refresh_token
-                ? open(this.key, row.refresh_token)
+            refreshToken: row.refreshToken
+                ? open(this.key, row.refreshToken)
                 : null,
             source: row.source,
             username: row.username,

@@ -17,6 +17,7 @@ COPY skills skills
 COPY assets assets
 COPY remote/tsconfig.json remote/tsconfig.json
 COPY remote/src remote/src
+COPY remote/drizzle remote/drizzle
 
 ENV NODE_ENV=production
 ENV PORT=3000

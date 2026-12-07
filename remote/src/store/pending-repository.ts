@@ -1,22 +1,21 @@
 import type { ProviderKind } from '@standup/remote-api'
-import type { Database } from 'bun:sqlite'
 
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 
-import type { NewPending, PendingConnect, UpstreamLogin } from './store.types'
+import type {
+    NewPending,
+    PendingConnect,
+    StoreDb,
+    UpstreamLogin,
+} from './store.types'
 
 import { hashToken, open, seal } from '../crypto/crypto'
+import { pending as pendingTable } from './schema'
 import { PENDING_TTL_MS } from './store.constants'
 import { parseStored } from './stored-json'
 
-interface PendingRow {
-    browser_hash: string
-    connection_id: string
-    created_at: number
-    finished_redirect: null | string
-    oauth_query: string
-    upstream_return: null | string
-}
+type PendingRow = typeof pendingTable.$inferSelect
 
 const upstreamReturnSchema = z.object({
     codeVerifier: z.string(),
@@ -27,23 +26,21 @@ const upstreamReturnSchema = z.object({
 
 export class PendingRepository {
     constructor(
-        private readonly db: Database,
+        private readonly db: StoreDb,
         private readonly key: Buffer
     ) {}
 
     create(input: NewPending, now: number): PendingConnect {
         this.db
-            .query(
-                `INSERT INTO pending (id, browser_hash, connection_id, oauth_query, created_at)
-                 VALUES (?, ?, ?, ?, ?)`
-            )
-            .run(
-                hashToken(input.pendingId),
-                hashToken(input.browserSecret),
-                input.connectionId,
-                input.oauthQuery,
-                now
-            )
+            .insert(pendingTable)
+            .values({
+                browserHash: hashToken(input.browserSecret),
+                connectionId: input.connectionId,
+                createdAt: now,
+                id: hashToken(input.pendingId),
+                oauthQuery: input.oauthQuery,
+            })
+            .run()
         return {
             connectionId: input.connectionId,
             createdAt: now,
@@ -55,8 +52,10 @@ export class PendingRepository {
 
     finish(pending: PendingConnect, redirect: string): void {
         this.db
-            .query('UPDATE pending SET finished_redirect = ? WHERE id = ?')
-            .run(seal(this.key, redirect), hashToken(pending.id))
+            .update(pendingTable)
+            .set({ finishedRedirect: seal(this.key, redirect) })
+            .where(eq(pendingTable.id, hashToken(pending.id)))
+            .run()
     }
 
     get(
@@ -65,8 +64,10 @@ export class PendingRepository {
         now: number
     ): PendingConnect | undefined {
         const row = this.db
-            .query<PendingRow, [string]>('SELECT * FROM pending WHERE id = ?')
-            .get(hashToken(pendingId))
+            .select()
+            .from(pendingTable)
+            .where(eq(pendingTable.id, hashToken(pendingId)))
+            .get()
         return this.toPending(pendingId, row, browserSecret, now)
     }
 
@@ -83,10 +84,13 @@ export class PendingRepository {
             pendingId: pending.id,
         })
         this.db
-            .query(
-                'UPDATE pending SET upstream_state = ?, upstream_return = ? WHERE id = ?'
-            )
-            .run(hashToken(state), seal(this.key, login), hashToken(pending.id))
+            .update(pendingTable)
+            .set({
+                upstreamReturn: seal(this.key, login),
+                upstreamState: hashToken(state),
+            })
+            .where(eq(pendingTable.id, hashToken(pending.id)))
+            .run()
     }
 
     takeUpstreamLogin(
@@ -95,19 +99,19 @@ export class PendingRepository {
         now: number
     ): undefined | UpstreamLogin {
         const row = this.db
-            .query<PendingRow & { id: string }, [string]>(
-                'SELECT * FROM pending WHERE upstream_state = ?'
-            )
-            .get(hashToken(state))
-        if (!row?.upstream_return) return undefined
+            .select()
+            .from(pendingTable)
+            .where(eq(pendingTable.upstreamState, hashToken(state)))
+            .get()
+        if (!row?.upstreamReturn) return undefined
         this.db
-            .query(
-                'UPDATE pending SET upstream_state = NULL, upstream_return = NULL WHERE id = ?'
-            )
-            .run(row.id)
+            .update(pendingTable)
+            .set({ upstreamReturn: null, upstreamState: null })
+            .where(eq(pendingTable.id, row.id))
+            .run()
         const login = parseStored(
             upstreamReturnSchema,
-            open(this.key, row.upstream_return),
+            open(this.key, row.upstreamReturn),
             'upstream login'
         )
         const pending = this.toPending(login.pendingId, row, browserSecret, now)
@@ -122,21 +126,21 @@ export class PendingRepository {
 
     private toPending(
         pendingId: string,
-        row: null | PendingRow,
+        row: PendingRow | undefined,
         browserSecret: string | undefined,
         now: number
     ): PendingConnect | undefined {
         if (!row || !browserSecret) return undefined
-        if (row.browser_hash !== hashToken(browserSecret)) return undefined
-        if (row.created_at + PENDING_TTL_MS < now) return undefined
+        if (row.browserHash !== hashToken(browserSecret)) return undefined
+        if (row.createdAt + PENDING_TTL_MS < now) return undefined
         return {
-            connectionId: row.connection_id,
-            createdAt: row.created_at,
-            finishedRedirect: row.finished_redirect
-                ? open(this.key, row.finished_redirect)
+            connectionId: row.connectionId,
+            createdAt: row.createdAt,
+            finishedRedirect: row.finishedRedirect
+                ? open(this.key, row.finishedRedirect)
                 : null,
             id: pendingId,
-            oauthQuery: row.oauth_query,
+            oauthQuery: row.oauthQuery,
         }
     }
 }

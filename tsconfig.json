@@ -19,6 +19,7 @@
         "prettier.config.ts",
         "tsup.config.ts",
         "src",
+        "remote/drizzle.config.ts",
         "remote/src",
         "scripts"
     ]

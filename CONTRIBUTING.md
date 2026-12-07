@@ -314,8 +314,11 @@ release's full 40-character commit SHA:
 If a schema migration ran since that release, also pass
 `-f restore_snapshot=true`. The server then starts on the newest database
 snapshot taken while that release ran, and every write since is discarded.
-Additive migrations (such as 3 and 4) do not need it: the previous image
-ignores the new columns.
+Additive migrations (a new column, table or index) do not need it: the
+previous image ignores what it does not read. Migrations live in
+`remote/drizzle/`; the switch to them kept the old `user_version` and the
+`instances` table, so the release before it still starts on a database the
+Drizzle release has migrated.
 
 ## Commit Message Format
 

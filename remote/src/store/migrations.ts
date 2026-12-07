@@ -1,167 +1,28 @@
 import type { Database } from 'bun:sqlite'
+import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite'
+
+import { migrate as runDrizzleMigrations } from 'drizzle-orm/bun-sqlite/migrator'
+import { readMigrationFiles } from 'drizzle-orm/migrator'
+import { join } from 'node:path'
 
 import { logger } from '../logger/logger'
 
-export type Migration = ((db: Database) => void) | string
+const MIGRATIONS_FOLDER = join(import.meta.dir, '../../drizzle')
 
-export const MIGRATIONS: readonly Migration[] = [
-    `
-CREATE TABLE IF NOT EXISTS clients (
-    id TEXT PRIMARY KEY,
-    info TEXT NOT NULL,
-    created_at INTEGER NOT NULL
-);
+const MIGRATIONS_TABLE = '__drizzle_migrations'
 
-CREATE TABLE IF NOT EXISTS connections (
-    id TEXT PRIMARY KEY,
-    created_at INTEGER NOT NULL,
-    activated_at INTEGER,
-    last_used_at INTEGER NOT NULL,
-    webhook TEXT
-);
+const LAST_LEGACY_VERSION = 5
 
-CREATE TABLE IF NOT EXISTS accounts (
-    id TEXT PRIMARY KEY,
-    connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
-    provider TEXT NOT NULL,
-    host TEXT NOT NULL,
-    username TEXT NOT NULL,
-    source TEXT NOT NULL,
-    access_token TEXT NOT NULL,
-    refresh_token TEXT,
-    expires_at INTEGER,
-    UNIQUE (connection_id, provider, host)
-);
-
-CREATE TABLE IF NOT EXISTS pending (
-    id TEXT PRIMARY KEY,
-    browser_hash TEXT NOT NULL,
-    upstream_state TEXT,
-    upstream_return TEXT,
-    finished_redirect TEXT,
-    connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
-    client_id TEXT NOT NULL,
-    code_challenge TEXT NOT NULL,
-    redirect_uri TEXT NOT NULL,
-    resource TEXT,
-    scopes TEXT NOT NULL,
-    state TEXT,
-    created_at INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS codes (
-    id TEXT PRIMARY KEY,
-    connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
-    client_id TEXT NOT NULL,
-    code_challenge TEXT NOT NULL,
-    redirect_uri TEXT NOT NULL,
-    resource TEXT,
-    scopes TEXT NOT NULL,
-    expires_at INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS tokens (
-    id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL,
-    connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
-    client_id TEXT NOT NULL,
-    family TEXT NOT NULL,
-    resource TEXT,
-    scopes TEXT NOT NULL,
-    expires_at INTEGER NOT NULL,
-    used_at INTEGER
-);
-
-CREATE TABLE IF NOT EXISTS instances (
-    kind TEXT NOT NULL,
-    host TEXT NOT NULL,
-    client_id TEXT NOT NULL,
-    client_secret TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    verified_at INTEGER,
-    PRIMARY KEY (kind, host)
-);
-
-CREATE TABLE IF NOT EXISTS schedules (
-    connection_id TEXT PRIMARY KEY REFERENCES connections(id) ON DELETE CASCADE,
-    time TEXT NOT NULL,
-    timezone TEXT NOT NULL,
-    days TEXT NOT NULL,
-    next_run_at INTEGER NOT NULL,
-    last_sent_at INTEGER,
-    last_error TEXT
-);
-
-CREATE INDEX IF NOT EXISTS tokens_family ON tokens (family);
-CREATE INDEX IF NOT EXISTS tokens_connection ON tokens (connection_id);
-CREATE INDEX IF NOT EXISTS pending_upstream_state ON pending (upstream_state);
-CREATE INDEX IF NOT EXISTS schedules_next_run ON schedules (next_run_at);
-`,
-
-    db => {
-        db.run(CONNECTION_INSTANCES)
-        const skipped =
-            db
-                .query<{ n: number }, []>(
-                    `SELECT COUNT(*) AS n FROM instances WHERE NOT EXISTS (
-                 SELECT 1 FROM accounts WHERE accounts.provider = instances.kind
-                 AND accounts.host = instances.host AND accounts.source = 'oauth')`
-                )
-                .get()?.n ?? 0
-        if (skipped > 0) {
-            logger.error(
-                `schema migration 2: ${skipped} self-hosted OAuth app(s) nobody had signed in with were not carried over; they are set up again on the connect page`
-            )
-        }
-    },
-
-    'ALTER TABLE schedules ADD COLUMN last_warning TEXT',
-
-    'ALTER TABLE accounts ADD COLUMN refresh_claimed_until INTEGER',
-
-    `
-DELETE FROM accounts;
-DELETE FROM schedules;
-DELETE FROM connection_instances;
-DELETE FROM connections;
-DROP TABLE tokens;
-DROP TABLE codes;
-DROP TABLE pending;
-DROP TABLE clients;
-CREATE TABLE pending (
-    id TEXT PRIMARY KEY,
-    browser_hash TEXT NOT NULL,
-    connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
-    oauth_query TEXT NOT NULL,
-    finished_redirect TEXT,
-    upstream_state TEXT,
-    upstream_return TEXT,
-    created_at INTEGER NOT NULL
-);
-CREATE INDEX pending_upstream_state ON pending (upstream_state);
-`,
-]
-
-const CONNECTION_INSTANCES = `
-CREATE TABLE connection_instances (
-    connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL,
-    host TEXT NOT NULL,
-    client_id TEXT NOT NULL,
-    client_secret TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    verified_at INTEGER,
-    PRIMARY KEY (connection_id, kind, host)
-);
-
-INSERT INTO connection_instances
-SELECT DISTINCT accounts.connection_id, instances.kind, instances.host,
-    instances.client_id, instances.client_secret, instances.created_at,
-    instances.verified_at
-FROM instances
-JOIN accounts ON accounts.provider = instances.kind
-    AND accounts.host = instances.host AND accounts.source = 'oauth';
-`
+const LEGACY_TABLES = [
+    'accounts',
+    'clients',
+    'codes',
+    'connection_instances',
+    'connections',
+    'pending',
+    'schedules',
+    'tokens',
+] as const
 
 interface ForeignKeyViolation {
     parent: string
@@ -169,50 +30,39 @@ interface ForeignKeyViolation {
     table: string
 }
 
-class MigrationError extends Error {}
+export function isCurrent(
+    sqlite: Database,
+    migrationsFolder: string = MIGRATIONS_FOLDER
+): boolean {
+    const latest =
+        readMigrationFiles({ migrationsFolder }).at(-1)?.folderMillis ?? 0
+    if (!tableExists(sqlite, MIGRATIONS_TABLE)) return latest === 0
+    const row = sqlite
+        .query<{ applied: null | number }, []>(
+            `SELECT MAX(created_at) AS applied FROM ${MIGRATIONS_TABLE}`
+        )
+        .get()
+    return (row?.applied ?? 0) >= latest
+}
 
-export function migrate(db: Database, migrations: readonly Migration[]): void {
-    const enforced = foreignKeysEnabled(db)
-    db.run('PRAGMA foreign_keys = OFF')
+export function migrate(
+    sqlite: Database,
+    db: BunSQLiteDatabase,
+    migrationsFolder: string = MIGRATIONS_FOLDER
+): void {
+    const enforced = pragma(sqlite, 'foreign_keys') === 1
+    sqlite.run('PRAGMA foreign_keys = OFF')
     try {
-        db.transaction(() => {
-            const current = schemaVersion(db)
-            const pending = migrations.slice(current)
-            pending.forEach((migration, offset) => {
-                const version = current + offset + 1
-                try {
-                    if (typeof migration === 'string') db.run(migration)
-                    else migration(db)
-                } catch (cause) {
-                    throw new MigrationError(
-                        `Schema migration ${version} failed`,
-                        { cause }
-                    )
-                }
-                db.run(`PRAGMA user_version = ${version}`)
-            })
-            if (pending.length > 0) assertNoDanglingReferences(db)
-        }).immediate()
-    } catch (error) {
-        if (error instanceof MigrationError) throw error
-
-        throw new Error('Could not lock the database to migrate it', {
-            cause: error,
-        })
+        retireLegacyRunner(sqlite)
+        runDrizzleMigrations(db, { migrationsFolder })
+        assertNoDanglingReferences(sqlite)
     } finally {
-        if (enforced) db.run('PRAGMA foreign_keys = ON')
+        if (enforced) sqlite.run('PRAGMA foreign_keys = ON')
     }
 }
 
-export function schemaVersion(db: Database): number {
-    const row = db
-        .query<{ user_version: number }, []>('PRAGMA user_version')
-        .get()
-    return row?.user_version ?? 0
-}
-
-function assertNoDanglingReferences(db: Database): void {
-    const dangling = db
+function assertNoDanglingReferences(sqlite: Database): void {
+    const dangling = sqlite
         .query<ForeignKeyViolation, []>('PRAGMA foreign_key_check')
         .all()
     if (dangling.length === 0) return
@@ -220,14 +70,42 @@ function assertNoDanglingReferences(db: Database): void {
         .slice(0, 10)
         .map(row => `${row.table} row ${row.rowid} -> ${row.parent}`)
         .join(', ')
-    throw new MigrationError(
+    throw new Error(
         `Schema migration left ${dangling.length} rows with a broken foreign key: ${shown}`
     )
 }
 
-function foreignKeysEnabled(db: Database): boolean {
-    const row = db
-        .query<{ foreign_keys: number }, []>('PRAGMA foreign_keys')
-        .get()
-    return row?.foreign_keys === 1
+function pragma(sqlite: Database, name: 'foreign_keys' | 'user_version') {
+    const row = sqlite.query<Record<string, number>, []>(`PRAGMA ${name}`).get()
+    return row?.[name] ?? 0
+}
+
+function retireLegacyRunner(sqlite: Database): void {
+    if (tableExists(sqlite, MIGRATIONS_TABLE)) return
+    if (!LEGACY_TABLES.some(table => tableExists(sqlite, table))) return
+
+    const version = pragma(sqlite, 'user_version')
+    if (version >= LAST_LEGACY_VERSION) return
+
+    sqlite
+        .transaction(() => {
+            for (const table of LEGACY_TABLES) {
+                sqlite.run(`DROP TABLE IF EXISTS ${table}`)
+            }
+            sqlite.run(`PRAGMA user_version = ${LAST_LEGACY_VERSION}`)
+        })
+        .immediate()
+    logger.warn(
+        `schema version ${version} predates the clean start of version ${LAST_LEGACY_VERSION}; stored connections were removed and users connect again`
+    )
+}
+
+function tableExists(sqlite: Database, name: string): boolean {
+    return (
+        sqlite
+            .query<{ name: string }, [string]>(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?"
+            )
+            .get(name) !== null
+    )
 }

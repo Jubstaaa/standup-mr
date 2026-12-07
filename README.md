@@ -255,6 +255,8 @@ bun run lint && bun run typecheck && bun run test
 bun run build
 ```
 
+The hosted server's tables are declared in `remote/src/store/schema.ts`. After changing it, run `bun run --cwd remote db:generate` and commit the new file in `remote/drizzle/`; the server applies pending migrations when it starts.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Deployment

@@ -1,11 +1,11 @@
-import type { Database } from 'bun:sqlite'
-
 import { WEBHOOK_KINDS } from '@standup/remote-api'
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 
-import type { Webhook } from './store.types'
+import type { StoreDb, Webhook } from './store.types'
 
 import { open, seal } from '../crypto/crypto'
+import { connections } from './schema'
 import { parseStored } from './stored-json'
 
 const webhookSchema = z.object({
@@ -15,36 +15,39 @@ const webhookSchema = z.object({
 
 export class ConnectionRepository {
     constructor(
-        private readonly db: Database,
+        private readonly db: StoreDb,
         private readonly key: Buffer
     ) {}
 
     activate(connectionId: string, now: number): void {
         this.db
-            .query(
-                'UPDATE connections SET activated_at = ?, last_used_at = ? WHERE id = ?'
-            )
-            .run(now, now, connectionId)
+            .update(connections)
+            .set({ activatedAt: now, lastUsedAt: now })
+            .where(eq(connections.id, connectionId))
+            .run()
     }
 
     delete(connectionId: string): void {
-        this.db.query('DELETE FROM connections WHERE id = ?').run(connectionId)
+        this.db
+            .delete(connections)
+            .where(eq(connections.id, connectionId))
+            .run()
     }
 
     ensure(connectionId: string, now: number): void {
         this.db
-            .query(
-                'INSERT OR IGNORE INTO connections (id, created_at, last_used_at) VALUES (?, ?, ?)'
-            )
-            .run(connectionId, now, now)
+            .insert(connections)
+            .values({ createdAt: now, id: connectionId, lastUsedAt: now })
+            .onConflictDoNothing()
+            .run()
     }
 
     getWebhook(connectionId: string): undefined | Webhook {
         const row = this.db
-            .query<{ webhook: null | string }, [string]>(
-                'SELECT webhook FROM connections WHERE id = ?'
-            )
-            .get(connectionId)
+            .select({ webhook: connections.webhook })
+            .from(connections)
+            .where(eq(connections.id, connectionId))
+            .get()
         return row?.webhook
             ? parseStored(webhookSchema, open(this.key, row.webhook), 'webhook')
             : undefined
@@ -52,25 +55,30 @@ export class ConnectionRepository {
 
     isActive(connectionId: string): boolean {
         const row = this.db
-            .query<{ activated_at: null | number }, [string]>(
-                'SELECT activated_at FROM connections WHERE id = ?'
-            )
-            .get(connectionId)
-        return row?.activated_at != null
+            .select({ activatedAt: connections.activatedAt })
+            .from(connections)
+            .where(eq(connections.id, connectionId))
+            .get()
+        return row?.activatedAt != null
     }
 
     setWebhook(connectionId: string, webhook: undefined | Webhook): void {
         this.db
-            .query('UPDATE connections SET webhook = ? WHERE id = ?')
-            .run(
-                webhook ? seal(this.key, JSON.stringify(webhook)) : null,
-                connectionId
-            )
+            .update(connections)
+            .set({
+                webhook: webhook
+                    ? seal(this.key, JSON.stringify(webhook))
+                    : null,
+            })
+            .where(eq(connections.id, connectionId))
+            .run()
     }
 
     touch(connectionId: string, now: number): void {
         this.db
-            .query('UPDATE connections SET last_used_at = ? WHERE id = ?')
-            .run(now, connectionId)
+            .update(connections)
+            .set({ lastUsedAt: now })
+            .where(eq(connections.id, connectionId))
+            .run()
     }
 }

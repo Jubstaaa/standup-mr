@@ -1,277 +1,262 @@
 import { Database } from 'bun:sqlite'
-import { describe, expect, spyOn, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { drizzle } from 'drizzle-orm/bun-sqlite'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { logger } from '../logger/logger'
-import { migrate, MIGRATIONS, schemaVersion } from './migrations'
+import { legacyDatabase } from './legacy.fixtures'
+import { isCurrent, migrate } from './migrations'
 
-function tables(db: Database): string[] {
-    return db
+const APP_TABLES = [
+    'accounts',
+    'connection_instances',
+    'connections',
+    'pending',
+    'schedules',
+]
+
+function count(sqlite: Database, table: string): number {
+    return (
+        sqlite
+            .query<{ n: number }, []>(`SELECT COUNT(*) AS n FROM ${table}`)
+            .get()?.n ?? 0
+    )
+}
+
+function run(sqlite: Database, folder?: string): void {
+    migrate(sqlite, drizzle({ client: sqlite }), folder)
+}
+
+function shape(sqlite: Database, table: string) {
+    const columns = sqlite
+        .query<{ name: string; notnull: number; pk: number; type: string }, []>(
+            `PRAGMA table_info(${table})`
+        )
+        .all()
+        .map(({ name, notnull, pk, type }) => ({
+            name,
+            notnull: pk > 0 ? 1 : notnull,
+            pk,
+            type: type.toUpperCase(),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name))
+    const keys = sqlite
+        .query<
+            { from: string; on_delete: string; table: string; to: string },
+            []
+        >(`PRAGMA foreign_key_list(${table})`)
+        .all()
+        .map(({ from, on_delete, table: parent, to }) => ({
+            from,
+            on_delete,
+            parent,
+            to,
+        }))
+    const indexes = sqlite
+        .query<{ name: string; unique: number }, []>(
+            `PRAGMA index_list(${table})`
+        )
+        .all()
+        .map(index => ({
+            columns: sqlite
+                .query<{ name: string }, []>(`PRAGMA index_info(${index.name})`)
+                .all()
+                .map(column => column.name)
+                .join(','),
+            unique: index.unique,
+        }))
+        .filter(
+            (index, at, all) =>
+                all.findIndex(
+                    other =>
+                        other.columns === index.columns &&
+                        other.unique === index.unique
+                ) === at
+        )
+        .sort((a, b) => a.columns.localeCompare(b.columns))
+    return { columns, indexes, keys }
+}
+
+function tables(sqlite: Database): string[] {
+    return sqlite
         .query<{ name: string }, []>(
-            "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_\\_%' ESCAPE '\\' ORDER BY name"
         )
         .all()
         .map(row => row.name)
 }
 
-const BEFORE_CLEAN_START = MIGRATIONS.slice(0, -1)
+const folders: string[] = []
+
+function migrationsFolder(statements: string): string {
+    const folder = mkdtempSync(join(tmpdir(), 'standup-migrations-'))
+    folders.push(folder)
+    mkdirSync(join(folder, 'meta'))
+    writeFileSync(
+        join(folder, 'meta', '_journal.json'),
+        JSON.stringify({
+            dialect: 'sqlite',
+            entries: [
+                {
+                    breakpoints: true,
+                    idx: 0,
+                    tag: '0000_test',
+                    version: '6',
+                    when: Date.now() + 60_000,
+                },
+            ],
+            version: '7',
+        })
+    )
+    writeFileSync(join(folder, '0000_test.sql'), statements)
+    return folder
+}
+
+afterEach(() => {
+    for (const folder of folders.splice(0)) {
+        rmSync(folder, { force: true, recursive: true })
+    }
+})
 
 describe('migrate', () => {
-    test('brings a fresh database to the latest version', () => {
+    test('brings a fresh database to the latest schema', () => {
         const db = new Database(':memory:')
-        migrate(db, MIGRATIONS)
-        expect(schemaVersion(db)).toBe(MIGRATIONS.length)
-        expect(tables(db)).toEqual([
-            'accounts',
-            'connection_instances',
-            'connections',
-            'instances',
-            'pending',
-            'schedules',
-        ])
+        run(db)
+        expect(tables(db)).toEqual(APP_TABLES)
+        expect(isCurrent(db)).toBe(true)
     })
 
-    test('adopts a database built before versioning without losing rows', () => {
-        const db = new Database(':memory:')
+    test('builds the same tables, keys and indexes as the last legacy version', () => {
+        const fresh = new Database(':memory:')
+        run(fresh)
+        const legacy = legacyDatabase(5)
+        for (const table of APP_TABLES) {
+            expect(shape(fresh, table)).toEqual(shape(legacy, table))
+        }
+    })
 
-        migrate(db, MIGRATIONS.slice(0, 1))
-        db.run('PRAGMA user_version = 0')
-        db.query(
-            'INSERT INTO connections (id, created_at, last_used_at) VALUES (?, ?, ?)'
-        ).run('live', 1, 2)
-        expect(schemaVersion(db)).toBe(0)
+    test('adopts a legacy version 5 database without losing rows', () => {
+        const db = legacyDatabase(5)
+        db.run(`
+            INSERT INTO connections (id, created_at, last_used_at) VALUES ('live', 1, 2);
+            INSERT INTO accounts (id, connection_id, provider, host, username, source, access_token)
+            VALUES ('a', 'live', 'github', 'github.com', 'dev', 'pat', 'sealed');
+            INSERT INTO schedules (connection_id, time, timezone, days, next_run_at)
+            VALUES ('live', '09:00', 'UTC', '1-5', 3);
+        `)
 
-        migrate(db, BEFORE_CLEAN_START)
+        run(db)
 
-        expect(schemaVersion(db)).toBe(BEFORE_CLEAN_START.length)
+        expect(count(db, 'connections')).toBe(1)
+        expect(count(db, 'accounts')).toBe(1)
+        expect(count(db, 'schedules')).toBe(1)
+        expect(isCurrent(db)).toBe(true)
+    })
+
+    test('keeps what the previous release reads, so it can still be rolled back to', () => {
+        const db = legacyDatabase(5)
+        run(db)
         expect(
-            db.query<{ id: string }, []>('SELECT id FROM connections').all()
-        ).toEqual([{ id: 'live' }])
+            db.query<{ user_version: number }, []>('PRAGMA user_version').get()
+        ).toEqual({ user_version: 5 })
+        expect(tables(db)).toContain('instances')
     })
+
+    for (const version of [0, 1, 3] as const) {
+        test(`starts a legacy version ${version} database clean, as the last legacy migration did`, () => {
+            const db = legacyDatabase(version)
+            db.run(`
+                INSERT INTO connections (id, created_at, last_used_at) VALUES ('old', 1, 1);
+                INSERT INTO instances (kind, host, client_id, client_secret, created_at)
+                VALUES ('gitlab', 'git.example.com', 'kept', 'sealed', 1);
+            `)
+            const warned = spyOn(logger, 'warn').mockImplementation(() => {})
+            try {
+                run(db)
+                expect(String(warned.mock.calls[0])).toContain(
+                    `schema version ${version}`
+                )
+            } finally {
+                warned.mockRestore()
+            }
+
+            expect(tables(db)).toEqual([...APP_TABLES, 'instances'].sort())
+            expect(count(db, 'connections')).toBe(0)
+            expect(count(db, 'instances')).toBe(1)
+            expect(shape(db, 'pending')).toEqual(
+                shape(legacyDatabase(5), 'pending')
+            )
+        })
+    }
 
     test('is a no-op when the database is already current', () => {
         const db = new Database(':memory:')
-        migrate(db, MIGRATIONS)
+        run(db)
         db.query(
             'INSERT INTO connections (id, created_at, last_used_at) VALUES (?, ?, ?)'
         ).run('live', 1, 2)
-
-        migrate(db, MIGRATIONS)
-
-        expect(schemaVersion(db)).toBe(MIGRATIONS.length)
-        expect(db.query('SELECT COUNT(*) AS n FROM connections').get()).toEqual(
-            { n: 1 }
-        )
+        run(db)
+        expect(count(db, 'connections')).toBe(1)
+        expect(count(db, '__drizzle_migrations')).toBe(1)
     })
 
-    test('applies only the migrations past the current version', () => {
+    test('rebuilds a parent table without cascading into its children', () => {
         const db = new Database(':memory:')
-        migrate(db, ['CREATE TABLE a (x INTEGER)'])
-        migrate(db, [
-            'CREATE TABLE a (x INTEGER)',
-            'ALTER TABLE a ADD COLUMN y INTEGER',
-        ])
-        expect(schemaVersion(db)).toBe(2)
-        db.query('INSERT INTO a (x, y) VALUES (1, 2)').run()
-    })
-
-    test('rolls back every step of a failing run and keeps the version', () => {
-        const db = new Database(':memory:')
-        migrate(db, ['CREATE TABLE a (x INTEGER)'])
-
-        expect(() =>
-            migrate(db, [
-                'CREATE TABLE a (x INTEGER)',
-                'CREATE TABLE b (x INTEGER)',
-                'ALTER TABLE missing ADD COLUMN y INTEGER',
-            ])
-        ).toThrow(/migration 3/)
-
-        expect(schemaVersion(db)).toBe(1)
-        expect(tables(db)).toEqual(['a'])
-    })
-
-    test('rebuilding a parent table keeps the rows that reference it', () => {
-        const db = new Database(':memory:')
+        run(db)
         db.run('PRAGMA foreign_keys = ON')
-        migrate(db, [
-            `CREATE TABLE parent (id TEXT PRIMARY KEY);
-             CREATE TABLE child (id TEXT, parent_id TEXT REFERENCES parent(id) ON DELETE CASCADE);
-             INSERT INTO parent VALUES ('p'); INSERT INTO child VALUES ('c', 'p');`,
-        ])
+        db.run(`
+            INSERT INTO connections (id, created_at, last_used_at) VALUES ('live', 1, 2);
+            INSERT INTO accounts (id, connection_id, provider, host, username, source, access_token)
+            VALUES ('a', 'live', 'github', 'github.com', 'dev', 'pat', 'sealed');
+        `)
 
-        migrate(db, [
-            `CREATE TABLE parent (id TEXT PRIMARY KEY);
-             CREATE TABLE child (id TEXT, parent_id TEXT REFERENCES parent(id) ON DELETE CASCADE);
-             INSERT INTO parent VALUES ('p'); INSERT INTO child VALUES ('c', 'p');`,
-            `CREATE TABLE parent_new (id TEXT PRIMARY KEY, extra TEXT);
-             INSERT INTO parent_new (id) SELECT id FROM parent;
-             DROP TABLE parent;
-             ALTER TABLE parent_new RENAME TO parent;`,
-        ])
+        run(
+            db,
+            migrationsFolder(`PRAGMA foreign_keys=OFF;
+--> statement-breakpoint
+CREATE TABLE __new_connections (
+    id text PRIMARY KEY NOT NULL,
+    created_at integer NOT NULL,
+    activated_at integer,
+    last_used_at integer NOT NULL,
+    webhook text
+);
+--> statement-breakpoint
+INSERT INTO __new_connections SELECT id, created_at, activated_at, last_used_at, webhook FROM connections;
+--> statement-breakpoint
+DROP TABLE connections;
+--> statement-breakpoint
+ALTER TABLE __new_connections RENAME TO connections;
+--> statement-breakpoint
+PRAGMA foreign_keys=ON;`)
+        )
 
-        expect(db.query('SELECT id FROM child').all()).toEqual([{ id: 'c' }])
+        expect(count(db, 'accounts')).toBe(1)
         expect(
             db.query<{ foreign_keys: number }, []>('PRAGMA foreign_keys').get()
         ).toEqual({ foreign_keys: 1 })
     })
 
-    test('refuses a migration that leaves a dangling reference', () => {
+    test('fails loudly when a migration leaves a broken reference', () => {
         const db = new Database(':memory:')
-        migrate(db, [
-            `CREATE TABLE parent (id TEXT PRIMARY KEY);
-             CREATE TABLE child (id TEXT, parent_id TEXT REFERENCES parent(id));`,
-        ])
+        run(db)
         expect(() =>
-            migrate(db, [
-                'SELECT 1',
-                "INSERT INTO child VALUES ('c', 'missing')",
-            ])
-        ).toThrow(/foreign key: child row 1 -> parent/)
-        expect(schemaVersion(db)).toBe(1)
-        expect(db.query('SELECT * FROM child').all()).toEqual([])
-    })
-
-    test('leaves a database a newer release migrated untouched', () => {
-        const db = new Database(':memory:')
-        migrate(db, MIGRATIONS)
-        db.run(`PRAGMA user_version = ${MIGRATIONS.length + 1}`)
-        migrate(db, MIGRATIONS)
-        expect(schemaVersion(db)).toBe(MIGRATIONS.length + 1)
-    })
-
-    test('hands a shared instance to each connection signed in with it', () => {
-        const db = new Database(':memory:')
-        migrate(db, MIGRATIONS.slice(0, 1))
-        db.run(`
-            INSERT INTO connections (id, created_at, last_used_at) VALUES
-                ('alice', 1, 1), ('bob', 1, 1), ('carol', 1, 1);
-            INSERT INTO accounts (id, connection_id, provider, host, username, source, access_token)
-            VALUES ('a', 'alice', 'gitlab', 'git.example.com', 'alice', 'oauth', 't'),
-                   ('b', 'bob', 'gitlab', 'git.example.com', 'bob', 'oauth', 't'),
-                   ('c', 'carol', 'gitlab', 'git.example.com', 'carol', 'pat', 't');
-            INSERT INTO instances (kind, host, client_id, client_secret, created_at, verified_at)
-            VALUES ('gitlab', 'git.example.com', 'shared', 'sealed', 1, 2),
-                   ('gitlab', 'unused.example.com', 'idle', 'sealed', 1, NULL);
-        `)
-
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
-        try {
-            migrate(db, BEFORE_CLEAN_START)
-            expect(String(logged.mock.calls[0])).toContain(
-                '1 self-hosted OAuth app(s) nobody had signed in with'
-            )
-        } finally {
-            logged.mockRestore()
-        }
-
-        expect(
-            db
-                .query(
-                    'SELECT connection_id, host, client_id, verified_at FROM connection_instances ORDER BY connection_id'
+            run(
+                db,
+                migrationsFolder(
+                    `INSERT INTO accounts (id, connection_id, provider, host, username, source, access_token)
+                     VALUES ('a', 'missing', 'github', 'github.com', 'dev', 'pat', 'sealed');`
                 )
-                .all()
-        ).toEqual([
-            {
-                client_id: 'shared',
-                connection_id: 'alice',
-                host: 'git.example.com',
-                verified_at: 2,
-            },
-            {
-                client_id: 'shared',
-                connection_id: 'bob',
-                host: 'git.example.com',
-                verified_at: 2,
-            },
-        ])
-        expect(db.query('SELECT COUNT(*) AS n FROM accounts').get()).toEqual({
-            n: 3,
-        })
-
-        expect(db.query('SELECT COUNT(*) AS n FROM instances').get()).toEqual({
-            n: 2,
-        })
-    })
-
-    test('the clean start drops the old sign-in tables and every connection, keeping instances', () => {
-        const db = new Database(':memory:')
-        migrate(db, BEFORE_CLEAN_START)
-        db.run(`
-            INSERT INTO connections (id, created_at, last_used_at) VALUES ('old', 1, 1);
-            INSERT INTO accounts (id, connection_id, provider, host, username, source, access_token)
-            VALUES ('a', 'old', 'github', 'github.com', 'ilker', 'oauth', 't');
-            INSERT INTO instances (kind, host, client_id, client_secret, created_at)
-            VALUES ('gitlab', 'git.example.com', 'kept', 'sealed', 1);
-        `)
-
-        migrate(db, MIGRATIONS)
-
-        expect(tables(db)).not.toContain('tokens')
-        expect(tables(db)).not.toContain('clients')
-        expect(db.query('SELECT COUNT(*) AS n FROM connections').get()).toEqual(
-            {
-                n: 0,
-            }
-        )
-        expect(db.query('SELECT COUNT(*) AS n FROM accounts').get()).toEqual({
-            n: 0,
-        })
-        expect(db.query('SELECT client_id FROM instances').all()).toEqual([
-            { client_id: 'kept' },
-        ])
-    })
-
-    test('does not check references when no migration ran', () => {
-        const db = new Database(':memory:')
-        db.run(`CREATE TABLE parent (id TEXT PRIMARY KEY);
-                 CREATE TABLE child (id TEXT, parent_id TEXT REFERENCES parent(id));
-                 INSERT INTO child VALUES ('c', 'missing');`)
-        expect(() => migrate(db, [])).not.toThrow()
-    })
-
-    test('says when it cannot lock the database', () => {
-        const dir = mkdtempSync(join(tmpdir(), 'standup-lock-'))
-        const path = join(dir, 'db')
-        const holder = new Database(path, { create: true })
-        const waiting = new Database(path)
-        try {
-            holder.run('BEGIN IMMEDIATE')
-            expect(() => migrate(waiting, ['CREATE TABLE a (x)'])).toThrow(
-                /lock the database/
             )
-        } finally {
-            holder.run('ROLLBACK')
-            holder.close()
-            waiting.close()
-            rmSync(dir, { force: true, recursive: true })
-        }
+        ).toThrow(/broken foreign key/)
     })
 
-    test('keeps the previous release working on a migrated database', () => {
+    test('reports a database that is behind the latest migration', () => {
         const db = new Database(':memory:')
-        migrate(db, MIGRATIONS)
-        const save = db.query(
-            `INSERT INTO instances (kind, host, client_id, client_secret, created_at)
-             VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT (kind, host) DO UPDATE SET
-             client_id = excluded.client_id, client_secret = excluded.client_secret,
-             created_at = excluded.created_at
-             WHERE instances.verified_at IS NULL`
-        )
-        save.run('gitlab', 'git.example.com', 'one', 'sealed', 1)
-        save.run('gitlab', 'git.example.com', 'two', 'sealed', 1)
-        db.query(
-            'UPDATE instances SET verified_at = ? WHERE kind = ? AND host = ? AND verified_at IS NULL'
-        ).run(2, 'gitlab', 'git.example.com')
-        expect(
-            db
-                .query(
-                    'SELECT client_id FROM instances WHERE kind = ? AND host = ?'
-                )
-                .get('gitlab', 'git.example.com')
-        ).toEqual({ client_id: 'two' })
+        run(db)
+        db.run('DELETE FROM __drizzle_migrations')
+        expect(isCurrent(db)).toBe(false)
     })
 })

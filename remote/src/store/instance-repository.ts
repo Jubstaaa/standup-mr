@@ -1,21 +1,15 @@
 import type { ProviderKind } from '@standup/remote-api'
-import type { Database } from 'bun:sqlite'
 
-import type { Instance } from './store.types'
+import { and, eq, isNull } from 'drizzle-orm'
+
+import type { Instance, StoreDb } from './store.types'
 
 import { open, seal } from '../crypto/crypto'
-
-interface InstanceRow {
-    client_id: string
-    client_secret: string
-    host: string
-    kind: ProviderKind
-    verified_at: null | number
-}
+import { connectionInstances } from './schema'
 
 export class InstanceRepository {
     constructor(
-        private readonly db: Database,
+        private readonly db: StoreDb,
         private readonly key: Buffer
     ) {}
 
@@ -25,17 +19,17 @@ export class InstanceRepository {
         host: string
     ): Instance | undefined {
         const row = this.db
-            .query<InstanceRow, [string, string, string]>(
-                'SELECT * FROM connection_instances WHERE connection_id = ? AND kind = ? AND host = ?'
-            )
-            .get(connectionId, kind, host)
+            .select()
+            .from(connectionInstances)
+            .where(matching(connectionId, kind, host))
+            .get()
         if (!row) return undefined
         return {
-            clientId: row.client_id,
-            clientSecret: open(this.key, row.client_secret),
+            clientId: row.clientId,
+            clientSecret: open(this.key, row.clientSecret),
             host: row.host,
             kind: row.kind,
-            verifiedAt: row.verified_at,
+            verifiedAt: row.verifiedAt,
         }
     }
 
@@ -46,11 +40,15 @@ export class InstanceRepository {
         now: number
     ): void {
         this.db
-            .query(
-                `UPDATE connection_instances SET verified_at = ?
-                 WHERE connection_id = ? AND kind = ? AND host = ? AND verified_at IS NULL`
+            .update(connectionInstances)
+            .set({ verifiedAt: now })
+            .where(
+                and(
+                    matching(connectionId, kind, host),
+                    isNull(connectionInstances.verifiedAt)
+                )
             )
-            .run(now, connectionId, kind, host)
+            .run()
     }
 
     save(
@@ -58,23 +56,38 @@ export class InstanceRepository {
         instance: Omit<Instance, 'verifiedAt'>,
         now: number
     ): boolean {
-        const result = this.db
-            .query(
-                `INSERT INTO connection_instances (connection_id, kind, host, client_id, client_secret, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?)
-                 ON CONFLICT (connection_id, kind, host) DO UPDATE SET
-                 client_id = excluded.client_id, client_secret = excluded.client_secret,
-                 created_at = excluded.created_at
-                 WHERE connection_instances.verified_at IS NULL`
-            )
-            .run(
+        const app = {
+            clientId: instance.clientId,
+            clientSecret: seal(this.key, instance.clientSecret),
+            createdAt: now,
+        }
+        const saved = this.db
+            .insert(connectionInstances)
+            .values({
+                ...app,
                 connectionId,
-                instance.kind,
-                instance.host,
-                instance.clientId,
-                seal(this.key, instance.clientSecret),
-                now
-            )
-        return result.changes > 0
+                host: instance.host,
+                kind: instance.kind,
+            })
+            .onConflictDoUpdate({
+                set: app,
+                setWhere: isNull(connectionInstances.verifiedAt),
+                target: [
+                    connectionInstances.connectionId,
+                    connectionInstances.kind,
+                    connectionInstances.host,
+                ],
+            })
+            .returning({ host: connectionInstances.host })
+            .all()
+        return saved.length > 0
     }
+}
+
+function matching(connectionId: string, kind: ProviderKind, host: string) {
+    return and(
+        eq(connectionInstances.connectionId, connectionId),
+        eq(connectionInstances.kind, kind),
+        eq(connectionInstances.host, host)
+    )
 }
