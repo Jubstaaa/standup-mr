@@ -3,6 +3,7 @@
     "private": true,
     "type": "module",
     "scripts": {
+        "db:generate": "drizzle-kit generate",
         "start": "bun src/index.ts"
     },
     "dependencies": {
@@ -16,6 +17,7 @@
         "axios": "^1.20.0",
         "better-auth": "^1.7.29",
         "croner": "^11.0.0",
+        "drizzle-orm": "^0.45.4",
         "hono": "^4.13.23",
         "hono-rate-limiter": "^0.5.4",
         "ipaddr.js": "^2.5.0",
@@ -24,5 +26,8 @@
         "pino": "^10.4.0",
         "simple-icons": "^16.35.0",
         "zod": "^4.6.6"
+    },
+    "devDependencies": {
+        "drizzle-kit": "^0.31.11"
     }
 }

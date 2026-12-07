@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 
-import { MIGRATIONS } from './migrations'
 import { Store } from './store'
 import {
     CONNECTION_IDLE_MS,
@@ -93,7 +92,7 @@ describe('Store.ping', () => {
 
     test('fails when the schema is behind the code', () => {
         const { db, store: onDisk } = openStoreOnDisk()
-        db.run(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
+        db.run('DELETE FROM __drizzle_migrations')
         expect(() => onDisk.ping()).toThrow(/schema version/)
     })
 
@@ -105,7 +104,9 @@ describe('Store.ping', () => {
 
     test('passes on a database a newer release already migrated', () => {
         const { db, key, path } = openStoreOnDisk()
-        db.run(`PRAGMA user_version = ${MIGRATIONS.length + 1}`)
+        db.run(
+            `INSERT INTO __drizzle_migrations (hash, created_at) VALUES ('newer', ${Date.now() + 60_000})`
+        )
         const rolledBack = new Store(path, key)
         try {
             expect(() => rolledBack.ping()).not.toThrow()

@@ -1,5 +1,6 @@
 import type { WebhookKind } from '@standup/remote-api'
 import type { ProviderKind } from '@standup/remote-api'
+import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite'
 
 export interface Instance {
     clientId: string
@@ -37,6 +38,8 @@ export interface ScheduleSettings {
     time: string
     timezone: string
 }
+
+export type StoreDb = BunSQLiteDatabase
 
 export interface UpstreamLogin {
     codeVerifier: string

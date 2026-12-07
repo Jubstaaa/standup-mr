@@ -22,7 +22,6 @@ import { createAuth, migrateAuth } from '../auth/auth'
 import { CONNECT_COOKIE } from '../connect/connect.constants'
 import { logger } from '../logger/logger'
 import { MAX_RESPONSE_BYTES } from '../ssrf/ssrf.constants'
-import { MIGRATIONS } from '../store/migrations'
 import { Store } from '../store/store'
 import { openStoreOnDisk, removeStoresOnDisk } from '../store/store.fixtures'
 import { createApp, createServices } from './server'
@@ -878,7 +877,7 @@ describe('/health', () => {
 
     test('answers 503 when the schema is behind the code', async () => {
         const { db, store: behind } = openStoreOnDisk()
-        db.run(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
+        db.run('DELETE FROM __drizzle_migrations')
         const logged = spyOn(logger, 'error').mockImplementation(() => {})
         try {
             expect(await health(behind)).toEqual({
