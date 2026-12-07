@@ -1,4 +1,9 @@
 import type { FetchLike } from '#standup.types'
+import type { Options as RetryOptions } from 'p-retry'
+
+import pRetry from 'p-retry'
+
+type HeaderReader = (name: string) => null | string | undefined
 
 export class ApiError extends Error {
     readonly status?: number | undefined
@@ -10,54 +15,31 @@ export class ApiError extends Error {
     }
 }
 
-export function assertUsable(response: Response, host: string): void {
-    if (response.ok || response.status === 404) return
-
-    if (response.status === 403 || response.status === 429) {
-        if (remaining(response) === '0') {
-            throw new ApiError(
-                `${host} rate limit reached${resetAt(response)}.`,
-                response.status
-            )
-        }
-        const retry = retryAfter(response)
-        if (retry)
-            throw new ApiError(
-                `${host} rate limit reached${retry}.`,
-                response.status
-            )
+export function apiFailure(
+    host: string,
+    status: number,
+    header: HeaderReader
+): ApiError {
+    if (status === 403 || status === 429) {
+        const limited = rateLimited(host, header)
+        if (limited) return new ApiError(limited, status)
     }
 
-    if (response.status === 401) {
-        throw new ApiError(
+    if (status === 401) {
+        return new ApiError(
             `${host} rejected the token (401). Check the token and its scopes.`,
             401
         )
     }
 
-    if (response.status === 403) {
-        throw new ApiError(
+    if (status === 403) {
+        return new ApiError(
             `${host} refused the request (403). The token has no access to that resource.`,
             403
         )
     }
 
-    throw new ApiError(`${host} returned ${response.status}.`, response.status)
-}
-
-export function buildUrl(
-    api: string,
-    path: string,
-    params?: Record<string, number | string>
-): string {
-    const base = `${api}/${path}`
-    const query = new URLSearchParams(
-        Object.entries(params ?? {}).map(([key, value]): [string, string] => [
-            key,
-            String(value),
-        ])
-    ).toString()
-    return query ? `${base}?${query}` : base
+    return new ApiError(`${host} returned ${status}.`, status)
 }
 
 export function unreachable(host: string, cause: unknown): ApiError {
@@ -65,25 +47,26 @@ export function unreachable(host: string, cause: unknown): ApiError {
     return new ApiError(`Could not reach ${host}: ${detail}`)
 }
 
-function remaining(response: Response): null | string {
-    return (
-        response.headers.get('x-ratelimit-remaining') ??
-        response.headers.get('ratelimit-remaining')
-    )
+function rateLimited(host: string, header: HeaderReader): null | string {
+    const remaining =
+        header('x-ratelimit-remaining') ?? header('ratelimit-remaining')
+    if (remaining === '0') {
+        return `${host} rate limit reached${resetAt(header)}.`
+    }
+    const retry = retryAfter(header)
+    return retry ? `${host} rate limit reached${retry}.` : null
 }
 
-function resetAt(response: Response): string {
-    const reset =
-        response.headers.get('x-ratelimit-reset') ??
-        response.headers.get('ratelimit-reset')
+function resetAt(header: HeaderReader): string {
+    const reset = header('x-ratelimit-reset') ?? header('ratelimit-reset')
     if (!reset) return ''
     const seconds = Number(reset)
     if (!Number.isFinite(seconds) || seconds <= 0) return ''
     return `; resets at ${new Date(seconds * 1000).toISOString()}`
 }
 
-function retryAfter(response: Response): string {
-    const value = response.headers.get('retry-after')
+function retryAfter(header: HeaderReader): string {
+    const value = header('retry-after')
     if (!value) return ''
     const seconds = Number(value)
     if (!Number.isFinite(seconds) || seconds <= 0)
@@ -108,42 +91,22 @@ export const JSON_BYTES_CAP = 8 * 1024 * 1024
 
 const MIB = 1024 * 1024
 
-export async function readJsonCapped(
-    response: Response,
-    maxBytes: number,
+export function cappedJsonFetch(
+    fetchImpl: FetchLike,
     host: string,
-    path: string
-): Promise<unknown> {
-    const capped = response.body?.pipeThrough(
-        byteCap(
-            maxBytes,
-            () =>
-                new ApiError(
-                    `${host} sent more than ${sizeLabel(maxBytes)} for ${path}.`
-                )
-        )
-    )
-    const text = await new Response(capped).text()
-    try {
-        return JSON.parse(text)
-    } catch {
-        const type = response.headers.get('content-type') ?? 'none'
-        throw new ApiError(
-            `${host} answered ${path} with something that is not JSON (content-type ${type}).`
-        )
-    }
-}
-
-export async function readJsonResponse(
-    response: Response,
-    host: string,
-    path: string
-): Promise<unknown> {
-    try {
-        return await readJsonCapped(response, JSON_BYTES_CAP, host, path)
-    } catch (cause) {
-        if (cause instanceof ApiError) throw cause
-        throw unreachable(host, cause)
+    maxBytes: number = JSON_BYTES_CAP
+): FetchLike {
+    return async (url, init) => {
+        const response = await reach(fetchImpl, host, url, init)
+        if (response.status < 200) return response
+        const path = new URL(url).pathname
+        const text = await readCapped(response, maxBytes, host, path)
+        const headers = new Headers(response.headers)
+        if (response.ok && text) {
+            assertJson(text, response, `${host} answered ${path}`)
+            headers.set('content-type', 'application/json')
+        }
+        return rebuilt(response, text, headers, url)
     }
 }
 
@@ -174,6 +137,26 @@ export async function readTail(
     return `[log truncated to its last ${sizeLabel(maxBytes)}]\n${tail}`
 }
 
+export function tailTextFetch(fetchImpl: FetchLike, host: string): FetchLike {
+    return async (url, init) => {
+        const response = await reach(fetchImpl, host, url, init)
+        if (!response.ok) return response
+        const text = await readTail(response)
+        return rebuilt(response, text, response.headers, url)
+    }
+}
+
+function assertJson(text: string, response: Response, answer: string): void {
+    try {
+        JSON.parse(text)
+    } catch {
+        const type = response.headers.get('content-type') ?? 'none'
+        throw new ApiError(
+            `${answer} with something that is not JSON (content-type ${type}).`
+        )
+    }
+}
+
 function byteCap(
     maxBytes: number,
     tooLarge: () => Error
@@ -188,39 +171,94 @@ function byteCap(
     })
 }
 
+async function reach(
+    fetchImpl: FetchLike,
+    host: string,
+    url: string,
+    init: RequestInit | undefined
+): Promise<Response> {
+    try {
+        return await fetchImpl(url, init)
+    } catch (cause) {
+        throw unreachable(host, cause)
+    }
+}
+
+async function readCapped(
+    response: Response,
+    maxBytes: number,
+    host: string,
+    path: string
+): Promise<string> {
+    const capped = response.body?.pipeThrough(
+        byteCap(
+            maxBytes,
+            () =>
+                new ApiError(
+                    `${host} sent more than ${sizeLabel(maxBytes)} for ${path}.`
+                )
+        )
+    )
+    try {
+        return await new Response(capped).text()
+    } catch (cause) {
+        if (cause instanceof ApiError) throw cause
+        throw unreachable(host, cause)
+    }
+}
+
+function rebuilt(
+    response: Response,
+    text: string,
+    headers: Headers,
+    url: string
+): Response {
+    const copy = new Response(text || null, {
+        headers,
+        status: response.status,
+        statusText: response.statusText,
+    })
+    Object.defineProperty(copy, 'url', { value: response.url || url })
+    return copy
+}
+
 function sizeLabel(bytes: number): string {
     return bytes % MIB === 0 ? `${bytes / MIB} MiB` : `${bytes} bytes`
 }
 
 export const RETRY_ATTEMPTS = 3
-export const RETRY_BACKOFF_MS = [250, 750]
 
-export type Sleep = (ms: number) => Promise<void>
+export const RETRY_DELAYS: RetryOptions = {
+    factor: 3,
+    minTimeout: 250,
+    randomize: false,
+}
 
-const wait: Sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+class ServerFailure extends Error {}
 
-export async function sendWithRetry(
-    fetchImpl: FetchLike,
-    url: string,
-    init: RequestInit | undefined,
-    host: string,
-    sleep: Sleep = wait
-): Promise<Response> {
-    let last: unknown
-
-    for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt += 1) {
-        if (attempt > 0) await sleep(RETRY_BACKOFF_MS[attempt - 1] ?? 0)
-        const final = attempt === RETRY_ATTEMPTS - 1
-
-        try {
-            const response = await fetchImpl(url, init)
-            if (response.status >= 500 && !final) continue
-            return response
-        } catch (cause) {
-            last = cause
-            if (final) throw unreachable(host, cause)
-        }
+export async function orNull<T>(request: Promise<T>): Promise<null | T> {
+    try {
+        return await request
+    } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 404) return null
+        throw cause
     }
+}
 
-    throw unreachable(host, last)
+export function retryingFetch(
+    fetchImpl: FetchLike,
+    delays: RetryOptions = RETRY_DELAYS
+): FetchLike {
+    return async (url, init) =>
+        await pRetry(
+            async attempt => {
+                const response = await fetchImpl(url, init)
+                if (response.status < 500 || attempt >= RETRY_ATTEMPTS) {
+                    return response
+                }
+                await response.body?.cancel()
+                throw new ServerFailure(`${url} returned ${response.status}`)
+            },
+            { ...delays, retries: RETRY_ATTEMPTS - 1 }
+        )
 }

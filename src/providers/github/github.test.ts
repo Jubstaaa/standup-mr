@@ -4,22 +4,17 @@ import { describe, expect, it, mock } from 'bun:test'
 
 import { GitHubProvider } from './github'
 
-function jsonResponse(body: unknown): Response {
-    return new Response(JSON.stringify(body), {
-        headers: { 'content-type': 'application/json' },
-        status: 200,
-    })
-}
-
 function recordingFetch(pages: unknown[]): FetchLike & { calls: string[] } {
     const calls: string[] = []
     const impl = mock(async (url: string, init?: RequestInit) => {
         calls.push(url)
         const headers = new Headers(init?.headers)
-        expect(headers.get('authorization')).toBe('Bearer tok')
+        expect(headers.get('authorization')).toMatch(/^(bearer|token) tok$/i)
         expect(headers.get('accept')).toBe('application/vnd.github+json')
         expect(headers.get('x-github-api-version')).toBe('2022-11-28')
-        return jsonResponse(pages[Math.min(calls.length - 1, pages.length - 1)])
+        return Response.json(
+            pages[Math.min(calls.length - 1, pages.length - 1)]
+        )
     })
     return Object.assign(impl as unknown as FetchLike, { calls })
 }
@@ -29,7 +24,7 @@ describe('GitHubProvider transport', () => {
         const fetchImpl = recordingFetch([{ id: 7, login: 'dev' }])
         const gh = new GitHubProvider('github.com', 'tok', fetchImpl)
 
-        await gh.getJson('user')
+        await gh.getIdentity()
         expect(fetchImpl.calls[0]).toBe('https://api.github.com/user')
     })
 
@@ -37,70 +32,46 @@ describe('GitHubProvider transport', () => {
         const fetchImpl = recordingFetch([{ id: 7, login: 'dev' }])
         const gh = new GitHubProvider('git.acme.com', 'tok', fetchImpl)
 
-        await gh.getJson('user')
+        await gh.getIdentity()
         expect(fetchImpl.calls[0]).toBe('https://git.acme.com/api/v3/user')
     })
 
-    it('encodes query parameters', async () => {
-        const fetchImpl = recordingFetch([[]])
-        const gh = new GitHubProvider('github.com', 'tok', fetchImpl)
-
-        await gh.getJson('repos/acme/web/actions/runs', {
-            head_sha: 'abc123',
-            per_page: 10,
-        })
-        expect(fetchImpl.calls[0]).toContain('head_sha=abc123')
-        expect(fetchImpl.calls[0]).toContain('per_page=10')
-    })
-
-    it('returns null on a 404', async () => {
-        const missing: FetchLike = async () =>
-            new Response('{}', { status: 404 })
-        const gh = new GitHubProvider('github.com', 'tok', missing)
-
-        await expect(gh.getJson('repos/acme/web/pulls/9')).resolves.toBeNull()
-    })
-
     it('throws on an invalid token instead of reporting an empty day', async () => {
-        const denied: FetchLike = async () =>
-            new Response('{}', { status: 401 })
+        const denied: FetchLike = async () => Response.json({}, { status: 401 })
         const gh = new GitHubProvider('github.com', 'tok', denied)
 
-        await expect(gh.getJson('user')).rejects.toThrow(/token/i)
+        await expect(gh.getIdentity()).rejects.toThrow(/token/i)
     })
 
     it('throws when the search rate limit is exhausted', async () => {
-        const limited: FetchLike = async () =>
-            new Response('{}', {
-                headers: { 'x-ratelimit-remaining': '0' },
-                status: 403,
-            })
+        const limited: FetchLike = async url =>
+            new URL(url).pathname === '/user'
+                ? Response.json({ id: 7, login: 'dev' })
+                : Response.json(
+                      {},
+                      {
+                          headers: { 'x-ratelimit-remaining': '0' },
+                          status: 403,
+                      }
+                  )
         const gh = new GitHubProvider('github.com', 'tok', limited)
 
-        await expect(gh.getJson('search/issues')).rejects.toThrow(/rate limit/i)
+        await expect(gh.getMyMrs(new Date(2026, 7, 28))).rejects.toThrow(
+            /rate limit/i
+        )
     })
 
-    it('stops paging on a short page', async () => {
-        const full = Array.from({ length: 100 }, (_, i) => ({ i }))
-        const fetchImpl = recordingFetch([full, [{ i: 100 }]])
-        const gh = new GitHubProvider('github.com', 'tok', fetchImpl)
-
-        const rows = await gh.getPaged('users/dev/events')
-        expect(rows).toHaveLength(101)
-        expect(fetchImpl.calls).toHaveLength(2)
-    })
-
-    it('unwraps the search envelope', async () => {
+    it('encodes the search query', async () => {
         const fetchImpl = recordingFetch([
-            { items: [{ number: 4 }], total_count: 1 },
+            { id: 7, login: 'dev' },
+            { items: [], total_count: 0 },
         ])
         const gh = new GitHubProvider('github.com', 'tok', fetchImpl)
 
-        const rows = await gh.getSearch<{ number: number }>(
-            'is:pr is:open author:dev'
+        await gh.getMyMrs(new Date(2026, 7, 28))
+        expect(new URL(fetchImpl.calls[1]!).searchParams.get('q')).toBe(
+            'is:pr is:open author:dev archived:false'
         )
-        expect(rows).toEqual([{ number: 4 }])
-        expect(fetchImpl.calls[0]).toContain('q=is%3Apr+is%3Aopen+author%3Adev')
     })
 
     it('follows the log redirect without sending the token', async () => {
@@ -124,21 +95,33 @@ describe('GitHubProvider transport', () => {
                 })
             }
             return new Response(
-                '2026-08-28T09:00:00.0000000Z npm ERR! code E404\n',
-                {
-                    status: 200,
-                }
+                '2026-08-28T09:00:00.0000000Z npm ERR! code E404\n'
             )
         }
         const gh = new GitHubProvider('github.com', 'tok', fetchImpl)
 
-        const log = await gh.getLogText('repos/acme/web/actions/jobs/9/logs')
+        const log = await gh.getLogText('acme/web', 9)
         expect(log).toContain('npm ERR!')
-        expect(calls[0]!.auth).toBe('Bearer tok')
+        expect(calls[0]!.url).toBe(
+            'https://api.github.com/repos/acme/web/actions/jobs/9/logs'
+        )
+        expect(calls[0]!.auth).toMatch(/tok$/)
         expect(calls[0]!.redirect).toBe('manual')
         expect(calls[1]!.url).toBe('https://blob.example.com/log?sig=abc')
         expect(calls[1]!.auth).toBeNull()
         expect(calls[1]!.redirect).toBeUndefined()
+    })
+
+    it('reads a log served inline', async () => {
+        const gh = new GitHubProvider(
+            'github.com',
+            'tok',
+            async () => new Response('npm ERR! code E404\n')
+        )
+
+        await expect(gh.getLogText('acme/web', 9)).resolves.toContain(
+            'npm ERR!'
+        )
     })
 
     it('returns an empty log when the job has none', async () => {
@@ -146,18 +129,7 @@ describe('GitHubProvider transport', () => {
             new Response(null, { status: 404 })
         const gh = new GitHubProvider('github.com', 'tok', missing)
 
-        await expect(
-            gh.getLogText('repos/acme/web/actions/jobs/9/logs')
-        ).resolves.toBe('')
-    })
-
-    it('gives up on an opaque redirect rather than costing the whole note', async () => {
-        const opaque: FetchLike = async () => Response.error()
-        const gh = new GitHubProvider('github.com', 'tok', opaque)
-
-        await expect(
-            gh.getLogText('repos/acme/web/actions/jobs/9/logs')
-        ).resolves.toBe('')
+        await expect(gh.getLogText('acme/web', 9)).resolves.toBe('')
     })
 })
 
@@ -197,13 +169,13 @@ describe('GitHubProvider transient failures', () => {
         const flaky: FetchLike = async () => {
             calls += 1
             if (calls === 1) return new Response('', { status: 503 })
-            return jsonResponse({ id: 7, login: 'dev' })
+            return Response.json({ id: 7, login: 'dev' })
         }
         const gh = new GitHubProvider('github.com', 'tok', flaky)
 
-        await expect(gh.getJson('user')).resolves.toEqual({
+        await expect(gh.getIdentity()).resolves.toEqual({
             id: 7,
-            login: 'dev',
+            username: 'dev',
         })
         expect(calls).toBe(2)
     })
@@ -216,7 +188,7 @@ describe('GitHubProvider transient failures', () => {
         }
         const gh = new GitHubProvider('github.com', 'tok', down)
 
-        await expect(gh.getJson('user')).rejects.toThrow(/503/)
+        await expect(gh.getIdentity()).rejects.toThrow(/503/)
         expect(calls).toBe(3)
     })
 
@@ -228,7 +200,7 @@ describe('GitHubProvider transient failures', () => {
         }
         const gh = new GitHubProvider('github.com', 'tok', rejected)
 
-        await expect(gh.getJson('user')).rejects.toThrow(/token/i)
+        await expect(gh.getIdentity()).rejects.toThrow(/token/i)
         expect(calls).toBe(1)
     })
 })

@@ -1,17 +1,27 @@
 import type { FetchLike } from '#standup.types'
+import type { RetryContext } from 'p-retry'
 
 import { describe, expect, it } from 'bun:test'
 
 import {
     ApiError,
-    assertUsable,
-    buildUrl,
+    apiFailure,
+    orNull,
     RETRY_ATTEMPTS,
-    RETRY_BACKOFF_MS,
-    sendWithRetry,
+    RETRY_DELAYS,
+    retryingFetch,
     timedFetch,
     unreachable,
 } from './http'
+
+function failure(
+    status: number,
+    headers: Record<string, string> = {},
+    host = 'h'
+): ApiError {
+    const read = new Headers(headers)
+    return apiFailure(host, status, name => read.get(name))
+}
 
 function response(
     status: number,
@@ -20,101 +30,72 @@ function response(
     return new Response('', { headers, status })
 }
 
-describe('assertUsable', () => {
-    it('passes an ok response through', () => {
-        expect(() => assertUsable(response(200), 'h')).not.toThrow()
-    })
-
-    it('passes a 404 through so a missing resource stays a null', () => {
-        expect(() => assertUsable(response(404), 'h')).not.toThrow()
-    })
-
-    it('throws on 401 and names the token', () => {
-        expect(() => assertUsable(response(401), 'gitlab.example.com')).toThrow(
+describe('apiFailure', () => {
+    it('names the host and the token on 401', () => {
+        expect(failure(401, {}, 'gitlab.example.com').message).toMatch(
             /gitlab\.example\.com.*token/i
         )
     })
 
-    it('throws on a plain 403 and says access is missing', () => {
-        expect(() => assertUsable(response(403), 'h')).toThrow(/access/i)
+    it('says access is missing on a plain 403', () => {
+        expect(failure(403).message).toMatch(/access/i)
     })
 
     it('reports a rate limit when the remaining header is zero', () => {
-        expect(() =>
-            assertUsable(
-                response(403, { 'x-ratelimit-remaining': '0' }),
-                'api.github.com'
-            )
-        ).toThrow(/rate limit/i)
+        expect(
+            failure(403, { 'x-ratelimit-remaining': '0' }, 'api.github.com')
+                .message
+        ).toMatch(/rate limit/i)
     })
 
     it('reports a rate limit on 429 too', () => {
-        expect(() =>
-            assertUsable(response(429, { 'ratelimit-remaining': '0' }), 'h')
-        ).toThrow(/rate limit/i)
+        expect(failure(429, { 'ratelimit-remaining': '0' }).message).toMatch(
+            /rate limit/i
+        )
     })
 
     it('includes the reset time when the header is present', () => {
-        expect(() =>
-            assertUsable(
-                response(403, {
-                    'x-ratelimit-remaining': '0',
-                    'x-ratelimit-reset': '1787644800',
-                }),
-                'h'
-            )
-        ).toThrow(/2026-08-2\dT/)
+        expect(
+            failure(403, {
+                'x-ratelimit-remaining': '0',
+                'x-ratelimit-reset': '1787644800',
+            }).message
+        ).toMatch(/2026-08-2\dT/)
     })
 
     it('reports a secondary rate limit as a rate limit, not a permissions problem', () => {
-        expect(() =>
-            assertUsable(
-                response(403, {
-                    'retry-after': '60',
-                    'x-ratelimit-remaining': '4998',
-                }),
+        expect(
+            failure(
+                403,
+                { 'retry-after': '60', 'x-ratelimit-remaining': '4998' },
                 'api.github.com'
-            )
-        ).toThrow(/rate limit/i)
+            ).message
+        ).toMatch(/rate limit/i)
     })
 
     it('names the retry delay so the wait is knowable', () => {
-        expect(() =>
-            assertUsable(response(429, { 'retry-after': '60' }), 'h')
-        ).toThrow(/retry after 60s/)
+        expect(failure(429, { 'retry-after': '60' }).message).toMatch(
+            /retry after 60s/
+        )
     })
 
-    it('throws an ApiError for any other failing status', () => {
-        expect(() => assertUsable(response(500), 'h')).toThrow(ApiError)
-        expect(() => assertUsable(response(500), 'h')).toThrow(/500/)
+    it('keeps the status of any other failure', () => {
+        const error = failure(500)
+        expect(error).toBeInstanceOf(ApiError)
+        expect(error.status).toBe(500)
+        expect(error.message).toMatch(/500/)
     })
 })
 
-describe('buildUrl', () => {
-    it('joins the api base and the path', () => {
-        expect(buildUrl('https://api.github.com', 'user')).toBe(
-            'https://api.github.com/user'
-        )
+describe('orNull', () => {
+    it('reads a 404 as an absent resource', async () => {
+        await expect(orNull(Promise.reject(failure(404)))).resolves.toBeNull()
     })
 
-    it('omits the query when there are no params', () => {
-        expect(buildUrl('https://h/api/v4', 'merge_requests', {})).toBe(
-            'https://h/api/v4/merge_requests'
+    it('rethrows every other failure', async () => {
+        await expect(orNull(Promise.reject(failure(401)))).rejects.toThrow(
+            /token/
         )
-    })
-
-    it('encodes every param value', () => {
-        const url = new URL(
-            buildUrl('https://api.github.com', 'search/issues', {
-                page: 2,
-                q: 'is:pr author:dev',
-            })
-        )
-        expect(`${url.origin}${url.pathname}`).toBe(
-            'https://api.github.com/search/issues'
-        )
-        expect(url.search).toContain('q=is%3Apr+author%3Adev')
-        expect(url.search).toContain('page=2')
     })
 })
 
@@ -127,7 +108,7 @@ describe('unreachable', () => {
     })
 })
 
-describe('sendWithRetry', () => {
+describe('retryingFetch', () => {
     function counter(responses: (Error | Response)[]): {
         calls: () => number
         fetchImpl: FetchLike
@@ -145,31 +126,21 @@ describe('sendWithRetry', () => {
         return { calls: () => index, fetchImpl }
     }
 
-    const noSleep = async () => {}
+    const NO_WAIT = { minTimeout: 0 }
+
+    async function send(fetchImpl: FetchLike): Promise<Response> {
+        return await retryingFetch(fetchImpl, NO_WAIT)('https://h/x')
+    }
 
     it('returns a first-try success without retrying', async () => {
         const { calls, fetchImpl } = counter([response(200)])
-        const result = await sendWithRetry(
-            fetchImpl,
-            'https://h/x',
-            undefined,
-            'h',
-            noSleep
-        )
-        expect(result.status).toBe(200)
+        expect((await send(fetchImpl)).status).toBe(200)
         expect(calls()).toBe(1)
     })
 
     it('retries a 503 and returns the success that follows', async () => {
         const { calls, fetchImpl } = counter([response(503), response(200)])
-        const result = await sendWithRetry(
-            fetchImpl,
-            'https://h/x',
-            undefined,
-            'h',
-            noSleep
-        )
-        expect(result.status).toBe(200)
+        expect((await send(fetchImpl)).status).toBe(200)
         expect(calls()).toBe(2)
     })
 
@@ -178,49 +149,25 @@ describe('sendWithRetry', () => {
             new Error('socket hang up'),
             response(200),
         ])
-        const result = await sendWithRetry(
-            fetchImpl,
-            'https://h/x',
-            undefined,
-            'h',
-            noSleep
-        )
-        expect(result.status).toBe(200)
+        expect((await send(fetchImpl)).status).toBe(200)
         expect(calls()).toBe(2)
     })
 
-    it('gives the 5xx back once the attempts run out, so assertUsable still throws', async () => {
+    it('gives the 5xx back once the attempts run out, so the caller still fails', async () => {
         const { calls, fetchImpl } = counter([response(503)])
-        const result = await sendWithRetry(
-            fetchImpl,
-            'https://h/x',
-            undefined,
-            'h',
-            noSleep
-        )
-        expect(result.status).toBe(503)
+        expect((await send(fetchImpl)).status).toBe(503)
         expect(calls()).toBe(RETRY_ATTEMPTS)
-        expect(() => assertUsable(result, 'h')).toThrow(/503/)
     })
 
-    it('throws unreachable once a thrown error survives every attempt', async () => {
+    it('rethrows once a thrown error survives every attempt', async () => {
         const { calls, fetchImpl } = counter([new Error('offline')])
-        await expect(
-            sendWithRetry(fetchImpl, 'https://h/x', undefined, 'h', noSleep)
-        ).rejects.toThrow(/offline/)
+        await expect(send(fetchImpl)).rejects.toThrow(/offline/)
         expect(calls()).toBe(RETRY_ATTEMPTS)
     })
 
     it('does not retry a 401, so a bad token still fails on the first call', async () => {
         const { calls, fetchImpl } = counter([response(401)])
-        const result = await sendWithRetry(
-            fetchImpl,
-            'https://h/x',
-            undefined,
-            'h',
-            noSleep
-        )
-        expect(result.status).toBe(401)
+        expect((await send(fetchImpl)).status).toBe(401)
         expect(calls()).toBe(1)
     })
 
@@ -228,43 +175,26 @@ describe('sendWithRetry', () => {
         const { calls, fetchImpl } = counter([
             response(429, { 'ratelimit-remaining': '0' }),
         ])
-        const result = await sendWithRetry(
-            fetchImpl,
-            'https://h/x',
-            undefined,
-            'h',
-            noSleep
-        )
-        expect(result.status).toBe(429)
+        expect((await send(fetchImpl)).status).toBe(429)
         expect(calls()).toBe(1)
     })
 
     it('does not retry a 404, which callers read as an absent resource', async () => {
         const { calls, fetchImpl } = counter([response(404)])
-        const result = await sendWithRetry(
-            fetchImpl,
-            'https://h/x',
-            undefined,
-            'h',
-            noSleep
-        )
-        expect(result.status).toBe(404)
+        expect((await send(fetchImpl)).status).toBe(404)
         expect(calls()).toBe(1)
     })
 
     it('backs off between attempts instead of hammering the host', async () => {
         const waits: number[] = []
         const { fetchImpl } = counter([response(503)])
-        await sendWithRetry(
-            fetchImpl,
-            'https://h/x',
-            undefined,
-            'h',
-            async ms => {
-                waits.push(ms)
-            }
-        )
-        expect(waits).toEqual(RETRY_BACKOFF_MS)
+        await retryingFetch(fetchImpl, {
+            ...RETRY_DELAYS,
+            onFailedAttempt: (context: RetryContext) => {
+                waits.push(context.retryDelay)
+            },
+        })('https://h/x')
+        expect(waits).toEqual([250, 750])
     })
 
     it('passes the init through on every attempt', async () => {
@@ -276,7 +206,7 @@ describe('sendWithRetry', () => {
             return response(index === 1 ? 503 : 200)
         }
         const init = { headers: { authorization: 'Bearer t' } }
-        await sendWithRetry(fetchImpl, 'https://h/x', init, 'h', noSleep)
+        await retryingFetch(fetchImpl, NO_WAIT)('https://h/x', init)
         expect(seen).toEqual([init, init])
     })
 })

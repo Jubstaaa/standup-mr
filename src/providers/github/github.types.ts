@@ -1,3 +1,5 @@
+import type { RestEndpointMethodTypes } from '@octokit/rest'
+
 export interface CheckRun {
     app?: null | { slug?: string }
     conclusion: null | string
@@ -7,22 +9,10 @@ export interface CheckRun {
     status: string
 }
 
-export interface PullDetail {
-    base?: { ref?: string; repo?: { id?: number } }
-    draft: boolean
-    head?: { ref?: string; sha?: string }
-    html_url: string
-    mergeable_state?: null | string
-    number: number
-    title: string
-    updated_at: string
-    user?: { login?: string; name?: null | string }
-}
-
 export interface PullReview {
     state: string
     submitted_at?: string
-    user?: { login?: string }
+    user?: null | { login?: string }
 }
 
 export interface RawCommit {
@@ -30,7 +20,7 @@ export interface RawCommit {
 }
 
 export interface RawEvent {
-    created_at: string
+    created_at: null | string
     payload?: {
         action?: string
         commits?: RawCommit[]
@@ -40,27 +30,8 @@ export interface RawEvent {
         size?: number
     }
     repo?: { name?: string }
-    type?: string
+    type?: null | string
 }
 
-export interface SearchItem {
-    draft?: boolean
-    html_url: string
-    number: number
-    repository_url: string
-    title: string
-    updated_at: string
-    user?: { login?: string }
-}
-
-export interface WorkflowJob {
-    conclusion: null | string
-    id: number
-    name: string
-}
-
-export interface WorkflowRun {
-    conclusion: null | string
-    id: number
-    name?: null | string
-}
+export type SearchItem =
+    RestEndpointMethodTypes['search']['issuesAndPullRequests']['response']['data']['items'][number]

@@ -33,14 +33,14 @@ flowchart LR
     cli --> chat[Slack, Discord, Google Chat webhooks]
 ```
 
-One core in `src/` reads merge request state and failed job logs and returns JSON; every surface is a thin layer over it. The CLI loads one runtime dependency, `p-map`; the local MCP server adds the MCP SDK and `zod`; the hosted server in `remote/` adds sign-in and encrypted storage of each user's provider tokens. Writing the note itself is the model's job, in the MCP prompt or the Claude Code skill.
+One core in `src/` reads merge request state and failed job logs and returns JSON; every surface is a thin layer over it. The CLI talks to the APIs through `@octokit/rest` and `@gitbeaker/core`, with `p-retry` and `p-map` around them; the local MCP server adds the MCP SDK and `zod`; the hosted server in `remote/` adds sign-in and encrypted storage of each user's provider tokens. Writing the note itself is the model's job, in the MCP prompt or the Claude Code skill.
 
 ## Getting started
 
-Node 22 or newer. The CLI core (`fetch`, `post`, `instructions`) loads one
-runtime dependency, `p-map`. The MCP server (`mcp` command) also loads
-`@modelcontextprotocol/server` and `zod`. All three are installed with the
-package.
+Node 22 or newer. The CLI core (`fetch`, `post`, `instructions`) loads
+`@octokit/rest`, `@gitbeaker/core`, `p-retry` and `p-map`. The MCP server
+(`mcp` command) also loads `@modelcontextprotocol/server` and `zod`. All of
+them are installed with the package.
 
 ```bash
 npx standup-mr fetch                            # JSON, provider auto-detected

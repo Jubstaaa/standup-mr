@@ -14,28 +14,30 @@ import { extractErrors } from '#trace/trace'
 import pMap from 'p-map'
 
 import type { Provider } from '../base/base.types'
-import type { RawEvent, RawJob, RawMr, RawNote } from './gitlab.types'
+import type { GitLabClient } from './gitlab.client'
+import type { RawEvent, RawMr, RawNote } from './gitlab.types'
 
 import { degradable, undiagnosed } from '../base/diagnosis'
 import {
     ApiError,
-    assertUsable,
-    buildUrl,
-    readJsonResponse,
-    readTail,
+    apiFailure,
+    orNull,
     REQUEST_CONCURRENCY,
-    sendWithRetry,
+    retryingFetch,
+    tailTextFetch,
     timedFetch,
 } from '../base/http'
-import { FRESH_REVIEW_DAYS, PAGE_SIZE } from './gitlab.constants'
+import { createGitLabClient } from './gitlab.client'
+import { FRESH_REVIEW_DAYS, PAGE_CAP, PAGE_SIZE } from './gitlab.constants'
 
-type Params = Record<string, number | string>
+const PAGES = { maxPages: PAGE_CAP, perPage: PAGE_SIZE }
 
 export class GitLabProvider implements Provider {
     readonly api: string
     readonly host: string
     readonly kind = 'gitlab' as const
-    private readonly fetchImpl: FetchLike
+    private readonly client: GitLabClient
+    private readonly logFetch: FetchLike
     private readonly token: string
 
     constructor(
@@ -46,7 +48,8 @@ export class GitLabProvider implements Provider {
         this.host = host
         this.token = token
         this.api = `https://${host}/api/v4`
-        this.fetchImpl = fetchImpl
+        this.client = createGitLabClient(host, token, fetchImpl)
+        this.logFetch = tailTextFetch(retryingFetch(fetchImpl), host)
     }
 
     async getBlockers(mrs: MergeRequest[]): Promise<Blocker[]> {
@@ -58,9 +61,9 @@ export class GitLabProvider implements Provider {
     }
 
     async getEvents(since: Date): Promise<ActivityEvent[]> {
-        const raw = await this.getPaged<RawEvent>('events', {
-            after: isoDay(since),
-        })
+        const raw = ((await orNull(
+            this.client.events.all({ after: isoDay(since), ...PAGES })
+        )) ?? []) as RawEvent[]
 
         const ids = [
             ...new Set(raw.map(e => e.project_id).filter(Boolean)),
@@ -75,13 +78,13 @@ export class GitLabProvider implements Provider {
 
         return raw
             .map(event => {
-                const push = event.push_data ?? {}
+                const push = event.push_data
                 return {
                     action: event.action_name,
                     at: localAt(event.created_at),
-                    branch: push.ref ?? '',
-                    commits: push.commit_count ?? 0,
-                    commitTitle: push.commit_title ?? '',
+                    branch: push?.ref ?? '',
+                    commits: push?.commit_count ?? 0,
+                    commitTitle: push?.commit_title ?? '',
                     project: paths.get(event.project_id ?? -1) ?? '',
                     targetType: event.target_type ?? '',
                     title: event.target_title ?? '',
@@ -91,7 +94,7 @@ export class GitLabProvider implements Provider {
     }
 
     async getIdentity(): Promise<Identity> {
-        const me = await this.getJson<{ id: number; username: string }>('user')
+        const me = await orNull(this.client.users.showCurrentUser())
         if (!me) {
             throw new Error(
                 `Could not reach ${this.host}. Check the host, the token, and network access.`
@@ -100,14 +103,8 @@ export class GitLabProvider implements Provider {
         return { id: me.id, username: me.username }
     }
 
-    async getJson<T>(path: string, params?: Params): Promise<null | T> {
-        const response = await this.send(buildUrl(this.api, path, params))
-        if (!response.ok) return null
-        return (await readJsonResponse(response, this.host, path)) as T
-    }
-
     async getMyMrs(today: Date): Promise<MergeRequest[]> {
-        const raw = await this.getPaged<RawMr>('merge_requests', {
+        const raw = await this.mergeRequests({
             scope: 'created_by_me',
             state: 'opened',
         })
@@ -122,28 +119,9 @@ export class GitLabProvider implements Provider {
         return rows
     }
 
-    async getPaged<T>(
-        path: string,
-        params: Params = {},
-        cap = 5
-    ): Promise<T[]> {
-        const rows: T[] = []
-        for (let page = 1; page <= cap; page += 1) {
-            const chunk = await this.getJson<T[]>(path, {
-                ...params,
-                page,
-                per_page: PAGE_SIZE,
-            })
-            if (!chunk || chunk.length === 0) break
-            rows.push(...chunk)
-            if (chunk.length < PAGE_SIZE) break
-        }
-        return rows
-    }
-
     async getReviews(identity: Identity, today: Date): Promise<Review[]> {
-        const raw = await this.getPaged<RawMr>('merge_requests', {
-            reviewer_id: identity.id,
+        const raw = await this.mergeRequests({
+            reviewerId: identity.id,
             scope: 'all',
             state: 'opened',
         })
@@ -178,16 +156,20 @@ export class GitLabProvider implements Provider {
         return rows.sort((a, b) => b.updated.localeCompare(a.updated))
     }
 
-    async getText(path: string): Promise<string> {
-        const response = await this.send(buildUrl(this.api, path))
-        if (!response.ok) return ''
-        return await readTail(response)
+    async getText(projectId: number, jobId: number): Promise<string> {
+        const response = await this.logFetch(
+            `${this.api}/projects/${projectId}/jobs/${jobId}/trace`,
+            { headers: { authorization: `Bearer ${this.token}` } }
+        )
+        if (response.ok) return await response.text()
+        if (response.status === 404) return ''
+        throw apiFailure(this.host, response.status, name =>
+            response.headers.get(name)
+        )
     }
 
     async projectPath(projectId: number): Promise<string> {
-        const project = await this.getJson<{ path_with_namespace?: string }>(
-            `projects/${projectId}`
-        )
+        const project = await orNull(this.client.projects.show(projectId))
         return project?.path_with_namespace ?? String(projectId)
     }
 
@@ -196,12 +178,13 @@ export class GitLabProvider implements Provider {
         iid: number,
         uid: number
     ): Promise<boolean> {
-        const approvals = await this.getJson<{
-            approved_by?: { user?: { id?: number } }[]
-        }>(`projects/${projectId}/merge_requests/${iid}/approvals`)
-        if (!approvals) return false
-        return (approvals.approved_by ?? []).some(
-            entry => entry.user?.id === uid
+        const approvals = await orNull(
+            this.client.approvals.showConfiguration(projectId, {
+                mergerequestIId: iid,
+            })
+        )
+        return (approvals?.approved_by ?? []).some(
+            entry => entry.user.id === uid
         )
     }
 
@@ -209,16 +192,15 @@ export class GitLabProvider implements Provider {
         projectId: number,
         iid: number
     ): Promise<number> {
-        const discussions = await this.getJson<{ notes?: RawNote[] }[]>(
-            `projects/${projectId}/merge_requests/${iid}/discussions`,
-            {
-                per_page: PAGE_SIZE,
-            }
-        )
-        if (!discussions) return 0
+        const discussions =
+            (await orNull(
+                this.client.discussions.all(projectId, iid, PAGES)
+            )) ?? []
 
         return discussions.filter(discussion => {
-            const notes = (discussion.notes ?? []).filter(n => !n.system)
+            const notes = ((discussion.notes ?? []) as RawNote[]).filter(
+                n => !n.system
+            )
             return (
                 notes.length > 0 && notes.some(n => n.resolvable && !n.resolved)
             )
@@ -226,10 +208,17 @@ export class GitLabProvider implements Provider {
     }
 
     private async diagnose(mr: MergeRequest): Promise<Blocker | null> {
+        if (mr.pipelineId === null) {
+            throw new ApiError(`merge request !${mr.iid} has no pipeline`)
+        }
         const jobs =
-            (await this.getJson<RawJob[]>(
-                `projects/${mr.projectId}/pipelines/${mr.pipelineId}/jobs`,
-                { 'per_page': PAGE_SIZE, 'scope[]': 'failed' }
+            (await orNull(
+                this.client.jobs.all(mr.projectId, {
+                    maxPages: 1,
+                    perPage: PAGE_SIZE,
+                    pipelineId: mr.pipelineId,
+                    scope: 'failed',
+                })
             )) ?? []
         const job = jobs.find(j => j.status === 'failed')
         if (!job) {
@@ -238,9 +227,7 @@ export class GitLabProvider implements Provider {
             )
         }
 
-        const trace = await this.getText(
-            `projects/${mr.projectId}/jobs/${job.id}/trace`
-        )
+        const trace = await this.getText(mr.projectId, job.id)
         return {
             errors: extractErrors(trace),
             job: job.name,
@@ -253,16 +240,13 @@ export class GitLabProvider implements Provider {
         }
     }
 
-    private async send(url: string): Promise<Response> {
-        const response = await sendWithRetry(
-            this.fetchImpl,
-            url,
-
-            { headers: { Authorization: `Bearer ${this.token}` } },
-            this.host
+    private async mergeRequests(
+        filter: Record<string, number | string>
+    ): Promise<RawMr[]> {
+        const rows = await orNull(
+            this.client.mergeRequests.all({ ...filter, ...PAGES })
         )
-        assertUsable(response, this.host)
-        return response
+        return rows ?? []
     }
 
     private async shapeMr(mr: RawMr): Promise<MergeRequest> {
@@ -270,9 +254,7 @@ export class GitLabProvider implements Provider {
         const iid: number = mr.iid
 
         const [detail, unresolved] = await Promise.all([
-            this.getJson<{
-                head_pipeline?: null | { id: number; status: string }
-            }>(`projects/${projectId}/merge_requests/${iid}`),
+            orNull(this.client.mergeRequests.show(projectId, iid)),
             this.countUnresolved(projectId, iid),
         ])
         const latest = detail?.head_pipeline ?? undefined

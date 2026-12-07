@@ -14,7 +14,9 @@ describe('collect warnings', () => {
                 return new Response(JSON.stringify({ id: 1, login: 'dev' }))
             }
             if (target.includes('search/issues')) {
-                return new Response(JSON.stringify({ items: [] }))
+                return new Response(
+                    JSON.stringify({ items: [], total_count: 0 })
+                )
             }
             return new Response('[]')
         }) as typeof fetch)
