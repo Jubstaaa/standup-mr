@@ -16,7 +16,7 @@ env:
 
 jobs:
     gate:
-        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@fc73d906893aed3273209305e884180db9421992 # v4.6.0
+        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@b08c4e0c6048d84ddbcaeb77a37097b3a4874bae # v4.7.0
         with:
             node-version-file: .node-version
             scripts: |
@@ -29,51 +29,80 @@ jobs:
         permissions:
             contents: read
             packages: write
+            id-token: write
+            attestations: write
+        env:
+            PUSH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - id: meta
-              uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+            - if: env.PUSH == 'true'
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
               with:
-                  images: ${{ env.IMAGE }}
-                  tags: |
-                      type=raw,value=candidate
-                      type=sha,format=long,prefix=
-            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+            - id: tree
+              if: github.event_name == 'pull_request' && env.PUSH == 'true'
+              uses: Jubstaaa/deploy-actions/image-tag@b08c4e0c6048d84ddbcaeb77a37097b3a4874bae # v4.7.0
+              with:
+                  image: ${{ env.IMAGE }}
+              env:
+                  GH_TOKEN: ${{ github.token }}
+            - id: tag
+              env:
+                  TREE_TAG: ${{ steps.tree.outputs.tag }}
+              run: echo "tag=${TREE_TAG:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+            - if: steps.tree.outputs.found != 'true'
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
             - name: Date for the daily OS package refresh
+              if: steps.tree.outputs.found != 'true'
               id: day
               run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
-            - name: Build candidate
+            - name: Build
+              if: steps.tree.outputs.found != 'true'
               uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
                   context: .
                   file: remote/Dockerfile
                   load: true
                   push: false
-                  tags: ${{ steps.meta.outputs.tags }}
-                  labels: ${{ steps.meta.outputs.labels }}
+                  tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
                   build-args: APT_REFRESH=${{ steps.day.outputs.date }}
                   cache-from: type=gha
                   cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
-            - uses: Jubstaaa/deploy-actions/image-scan@fc73d906893aed3273209305e884180db9421992 # v4.6.0
+            - if: steps.tree.outputs.found != 'true'
+              uses: Jubstaaa/deploy-actions/image-scan@b08c4e0c6048d84ddbcaeb77a37097b3a4874bae # v4.7.0
               with:
-                  image: ${{ env.IMAGE }}:candidate
-            - name: Use the production compose file
-              run: curl -fsSL --retry 3 -o remote/docker-compose.yml https://raw.githubusercontent.com/Jubstaaa/webgooh-stacks/main/apps/standup-mr/docker-compose.yml
-            - name: Start candidate
+                  image: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+            - name: Start the image as config/deploy.yml runs it
+              if: steps.tree.outputs.found != 'true'
               env:
-                  IMAGE_TAG: candidate
+                  IMAGE_REF: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
                   DATA_DIR: ${{ runner.temp }}/data
+                  SECRETS: ${{ runner.temp }}/app.env
               run: |
                   mkdir -p "$DATA_DIR" && sudo chown 1000:1000 "$DATA_DIR"
                   {
                       echo "PUBLIC_URL=http://127.0.0.1:3007"
                       echo "ENCRYPTION_KEY=$(openssl rand -base64 32)"
                       echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
-                  } > remote/.env
-                  docker compose -f remote/docker-compose.yml up -d --wait --wait-timeout 120 app
+                  } > "$SECRETS"
+                  sudo chown 1000 "$SECRETS"
+                  sudo chmod 400 "$SECRETS"
+                  docker run -d --name standup-mr \
+                      --publish 127.0.0.1:3007:3000 \
+                      --memory 192m --pids-limit 128 --cap-drop ALL \
+                      --read-only --tmpfs /tmp \
+                      --security-opt no-new-privileges:true \
+                      --volume "$DATA_DIR:/data" \
+                      --volume "$SECRETS:/run/secrets/app.env:ro" \
+                      "$IMAGE_REF"
+                  curl --fail --silent --show-error --retry 60 --retry-delay 2 --retry-all-errors \
+                      --max-time 5 http://127.0.0.1:3007/health > /dev/null
             - name: Smoke test
+              if: steps.tree.outputs.found != 'true'
               run: |
                   base=http://127.0.0.1:3007
                   curl -fsS "$base/health" | grep -q '"ok":true'
@@ -82,21 +111,24 @@ jobs:
                   curl -fsS -o /dev/null "$base/icon.png"
                   status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/mcp")
                   [ "$status" = 401 ] || { echo "::error::POST /mcp without a token answered $status, expected 401"; exit 1; }
-            - name: Candidate logs
+            - name: Logs
               if: failure()
-              env:
-                  IMAGE_TAG: candidate
-                  DATA_DIR: ${{ runner.temp }}/data
-              run: docker compose -f remote/docker-compose.yml logs app
-            - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-              if: github.ref == 'refs/heads/main'
+              run: docker logs standup-mr
+            - id: push
+              if: steps.tree.outputs.found != 'true' && env.PUSH == 'true'
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
-                  registry: ghcr.io
-                  username: ${{ github.actor }}
-                  password: ${{ secrets.GITHUB_TOKEN }}
-            - name: Push the SHA tag
-              if: github.ref == 'refs/heads/main'
-              run: docker push "$IMAGE:$GITHUB_SHA"
+                  context: .
+                  file: remote/Dockerfile
+                  push: true
+                  tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+                  build-args: APT_REFRESH=${{ steps.day.outputs.date }}
+                  cache-from: type=gha
+            - if: steps.push.outputs.digest
+              uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+              with:
+                  subject-name: ${{ env.IMAGE }}
+                  subject-digest: ${{ steps.push.outputs.digest }}
 
     check:
         if: always()

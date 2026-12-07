@@ -7,6 +7,7 @@ RUN echo "apt refresh ${APT_REFRESH}" \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
+LABEL service=standup-mr
 
 COPY package.json bun.lock ./
 COPY remote/package.json remote/package.json
@@ -29,4 +30,4 @@ USER bun
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
     CMD ["bun", "-e", "const r = await fetch(`http://127.0.0.1:${process.env.PORT}/health`); process.exit(r.ok ? 0 : 1)"]
-CMD ["bun", "remote/src/index.ts"]
+CMD ["bun", "--env-file=/run/secrets/app.env", "remote/src/index.ts"]

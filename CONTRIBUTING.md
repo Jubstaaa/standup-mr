@@ -230,8 +230,8 @@ either way isn't covering anything.
 
 1. Update `README.md` / `mcp/README.md` / `skills/standup/SKILL.md` if needed
 2. Run the local check list above; CI's `check` job must be green
-3. Changes under `remote/` also build the server image in the `Remote`
-   workflow; it deploys from `main` after merge (see "Deploying and rolling
+3. Changes under `remote/` also build and smoke-test the server image; the
+   `Deploy` workflow releases that same image from `main` after merge (see "Deploying and rolling
    back the hosted server")
 4. Title the pull request as a Conventional Commit (`feat:`, `fix:` …); release-please writes `CHANGELOG.md` from it
 5. Request review from maintainers
@@ -300,16 +300,20 @@ blocks retagging by design.
 
 ## Deploying and rolling back the hosted server
 
-The `Remote` workflow builds the image on every push to `main` that touches
-the server, deploys it through the `production` environment (which admits
-only `main`), and keeps the previous image if the new one is unhealthy. A
+The `Deploy` workflow runs on every push to `main` that touches the server. It
+reuses the image the pull request built (or builds it when none matches the
+commit's tree), and Kamal releases it through the `production` environment
+(which admits only `main`). Before the release it snapshots the SQLite
+database; if the new container never turns healthy it stops the app, restores
+that snapshot and rolls back to the previous release, because the new one may
+already have migrated the database. A
 failed deploy opens or updates a "Production deploy failed" issue labelled
 `deploy-failure`; close it by hand once production is healthy.
 
 To roll back to an earlier release, dispatch the workflow from `main` with that
 release's full 40-character commit SHA:
 
-    gh workflow run remote.yml --ref main -f image_tag=<sha>
+    gh workflow run deploy.yml --ref main -f image_tag=<sha>
 
 If a schema migration ran since that release, also pass
 `-f restore_snapshot=true`. The server then starts on the newest database
