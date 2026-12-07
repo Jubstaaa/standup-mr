@@ -70,13 +70,13 @@ jobs:
                   registry: ghcr.io
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
-            - uses: Jubstaaa/deploy-actions/ssh@c1e9773e588c3ab0488d8118cfce3474cd0d54d2 # v4.0.0
+            - uses: Jubstaaa/deploy-actions/ssh@1dcf2e36708c4df814748ddbdec76d06e2617975 # v4.3.1
               with:
                   host: ${{ secrets.DO_HOST }}
                   user: ${{ secrets.DO_USER }}
                   key: ${{ secrets.DO_SSH_KEY }}
                   known-hosts: ${{ secrets.DO_KNOWN_HOSTS }}
-            - uses: Jubstaaa/deploy-actions/compose@c1e9773e588c3ab0488d8118cfce3474cd0d54d2 # v4.0.0
+            - uses: Jubstaaa/deploy-actions/compose@1dcf2e36708c4df814748ddbdec76d06e2617975 # v4.3.1
               with:
                   image: ${{ env.IMAGE }}
                   tag: ${{ env.IMAGE_TAG }}
