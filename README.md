@@ -261,7 +261,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Deployment
 
-release-please opens the release pull request; merging it publishes the package to npm. A push to `main` that touches `remote/`, `src/`, `skills/` or the lockfile runs `remote.yml`, which builds the hosted server's image and releases it on the droplet; to roll back, run it with an older commit SHA as `image_tag`, adding `restore_snapshot` across a migration.
+release-please opens the release pull request; merging it publishes the package to npm. A push to `main` that touches `remote/`, `src/`, `skills/`, `config/` or the lockfile runs `deploy.yml`: it reuses the image the pull request built and tested (the build-once tag of the commit's tree, verified by its provenance attestation) and releases it on the droplet with [Kamal](https://kamal-deploy.org) (`config/deploy.yml`), snapshotting the SQLite database first and restoring it if the release fails; to roll back, run it with an older commit SHA as `image_tag`, adding `restore_snapshot` across a migration.
 
 To run your own hosted server, copy `remote/.env.example` to `remote/.env` and fill it in before `docker compose up`: `PUBLIC_URL` is the origin your assistant sees, `ENCRYPTION_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`) that encrypts every stored token (losing it means every user reconnects), `BETTER_AUTH_SECRET` is another random value of at least 32 characters that signs the sign-in flow ([Better Auth](https://www.better-auth.com) is the OAuth server), `GLITCHTIP_DSN` optionally sends server errors to a Sentry-compatible tracker, `BLOCKED_ADDRESSES` lists extra comma-separated addresses a self-hosted host must not resolve to, and the GitHub and GitLab entries are your OAuth applications.
 
