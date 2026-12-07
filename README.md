@@ -7,14 +7,9 @@ which is not what anyone asks in a standup. This one reads GitLab or GitHub:
 what is ready to merge, what is blocked, what is waiting on you — and when a
 pipeline is red, it opens the job log and tells you **why**.
 
-[![standup-mr MCP server](https://glama.ai/mcp/servers/Jubstaaa/standup-mr/badges/score.svg)](https://glama.ai/mcp/servers/Jubstaaa/standup-mr)
-[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/jubstaaa/standup-mr)
-[![smithery badge](https://smithery.ai/badge/ilkerbalcilartr/standup-mr)](https://smithery.ai/servers/ilkerbalcilartr/standup-mr)
-[![mcprush grade](https://mcprush.com/badge/standup-mr-mcp/score.svg)](https://mcprush.com/jubstaaa/standup-mr-mcp)
-
 ![standup-mr reading a GitLab project: ready, blocked, draft, and the error line from a failed job](assets/demo.gif)
 
-## What makes it different
+## Features
 
 |                                               | commit-log tools | standup-mr                                            |
 | --------------------------------------------- | ---------------- | ----------------------------------------------------- |
@@ -24,7 +19,23 @@ pipeline is red, it opens the job log and tells you **why**.
 | Failed pipeline                               | ✗                | error lines from the job trace or the Actions job log |
 | Self-hosted (GitLab CE/EE, GitHub Enterprise) | varies           | first class                                           |
 
-## Usage
+## Architecture
+
+```mermaid
+flowchart LR
+    cli[CLI core: fetch, post, instructions] --> providers[GitLab and GitHub APIs]
+    providers --> trace[Failed job logs]
+    mcp[Local MCP server, stdio] --> cli
+    remote[Hosted MCP server remote/] --> cli
+    remote --> auth[Better Auth OAuth]
+    remote --> db[(Encrypted connections)]
+    skill[Claude Code plugin skill] --> mcp
+    cli --> chat[Slack, Discord, Google Chat webhooks]
+```
+
+One core in `src/` reads merge request state and failed job logs and returns JSON; every surface is a thin layer over it. The CLI loads one runtime dependency, `p-map`; the local MCP server adds the MCP SDK and `zod`; the hosted server in `remote/` adds sign-in and encrypted storage of each user's provider tokens. Writing the note itself is the model's job, in the MCP prompt or the Claude Code skill.
+
+## Getting started
 
 Node 22 or newer. The CLI core (`fetch`, `post`, `instructions`) loads one
 runtime dependency, `p-map`. The MCP server (`mcp` command) also loads
@@ -75,7 +86,9 @@ So if you already use `gh` or `glab`, there is nothing to configure.
 npx standup-mr fetch --markdown | npx standup-mr post --slack "$SLACK_WEBHOOK_URL"
 ```
 
-## Hosted connector: any AI assistant
+## Usage
+
+### Hosted connector
 
 No token, no config file — sign in instead. The hosted server speaks the
 standard MCP OAuth flow, so any assistant that supports remote MCP servers can
@@ -137,21 +150,9 @@ the code in [`remote/`](remote/).
 private network is out of reach of a hosted server. Run the stdio server
 below on your own machine — the token never leaves it.
 
-**Running your own.** Copy `remote/.env.example` to `remote/.env` and fill it in before `docker compose up`: `PUBLIC_URL` is the origin your assistant sees, `ENCRYPTION_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`) that encrypts every stored token (losing it means every user reconnects), `BETTER_AUTH_SECRET` is another random value of at least 32 characters that signs the sign-in flow ([Better Auth](https://www.better-auth.com) is the OAuth server), `GLITCHTIP_DSN` optionally sends server errors to a Sentry-compatible tracker, `BLOCKED_ADDRESSES` lists extra comma-separated addresses a self-hosted host must not resolve to, and the GitHub and GitLab entries are your OAuth applications.
+### Local MCP server and Claude Code plugin
 
-## The four surfaces
-
-**CLI** — the core. Emits JSON; one runtime dependency (`p-map`).
-
-**MCP server** (`src/mcp/`) — three tools for Claude Desktop, Claude Code, Cursor,
-or any MCP client that runs a local process. See [`mcp/README.md`](mcp/README.md).
-
-**Remote MCP server** (`remote/`) — the same tools over HTTPS with sign-in, for
-any assistant that supports remote MCP servers, including the web and mobile
-apps. See [above](#hosted-connector-any-ai-assistant).
-
-**Claude Code plugin** — the note-writing playbook, shipped as the `standup`
-skill. From inside Claude Code:
+The Claude Code plugin ships the note-writing playbook as the `standup` skill:
 
 ```
 /plugin marketplace add Jubstaaa/standup-mr
@@ -160,13 +161,13 @@ skill. From inside Claude Code:
 
 Then type `/standup`. Updates come with `/plugin marketplace update standup-mr`.
 
-Cursor, Codex and other MCP clients run the same local server; their configuration, the three tools and how `post_standup_note` sends a note are in [`mcp/README.md`](mcp/README.md). Outside MCP, the note-writing rules are on stdout:
+The local MCP server serves the same tools to Claude Desktop, Cursor, Codex and any client that runs a local process; its configuration, the three tools and how `post_standup_note` sends a note are in [`mcp/README.md`](mcp/README.md). Outside MCP, the note-writing rules are on stdout:
 
 ```bash
 npx standup-mr instructions >> AGENTS.md
 ```
 
-## `--markdown` is a digest, not a written note
+### The digest
 
 `--markdown` organizes the raw material into readable sections. It does **not**
 group events into themes or diagnose blockers — that is the model's work, and it
@@ -174,8 +175,6 @@ lives in the MCP client's prompt or in the Claude Code skill.
 
 - Without AI: a structured digest.
 - With AI: a note you can read out.
-
-## What the digest looks like
 
 Anonymised output from a real Monday run — note that Friday and Saturday each
 get their own section, and that a merge request GitLab has not evaluated is not
@@ -221,7 +220,7 @@ that pipeline is red; this one opens the failed job's log and shows you the
 404 — and a 404 rather than a 403 usually means the token's scope is wrong, not
 that the package is missing.
 
-## Stability
+### Stability
 
 Since 1.0.0 the CLI commands and flags, the JSON that `fetch` and
 `get_standup_data` return, the MCP tool names and arguments, and the
@@ -231,7 +230,7 @@ fields in the JSON may appear in minor releases, so read it by name rather
 than by position. The hosted server at `standup.ilkerbalcilar.com` is
 updated continuously and is not tied to the npm version.
 
-## Known limits
+### Known limits
 
 - **GitHub's events feed is shallow.** It is capped at roughly 300 events over
   the last 90 days, so a very active account or an old gap can silently lose
@@ -248,6 +247,22 @@ updated continuously and is not tied to the npm version.
   request is blocked either way; only the explanation is missing. Server
   errors are retried twice first, and a rejected token still fails the run.
 
+## Development
+
+```bash
+bun install
+bun run lint && bun run typecheck && bun run test
+bun run build
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Deployment
+
+release-please opens the release pull request; merging it publishes the package to npm. A push to `main` that touches `remote/`, `src/`, `skills/` or the lockfile runs `remote.yml`, which builds the hosted server's image and releases it on the droplet; to roll back, run it with an older commit SHA as `image_tag`, adding `restore_snapshot` across a migration.
+
+To run your own hosted server, copy `remote/.env.example` to `remote/.env` and fill it in before `docker compose up`: `PUBLIC_URL` is the origin your assistant sees, `ENCRYPTION_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`) that encrypts every stored token (losing it means every user reconnects), `BETTER_AUTH_SECRET` is another random value of at least 32 characters that signs the sign-in flow ([Better Auth](https://www.better-auth.com) is the OAuth server), `GLITCHTIP_DSN` optionally sends server errors to a Sentry-compatible tracker, `BLOCKED_ADDRESSES` lists extra comma-separated addresses a self-hosted host must not resolve to, and the GitHub and GitLab entries are your OAuth applications.
+
 ## License
 
-MIT
+[MIT](LICENSE)
