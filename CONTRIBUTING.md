@@ -320,9 +320,9 @@ If a schema migration ran since that release, also pass
 snapshot taken while that release ran, and every write since is discarded.
 Additive migrations (a new column, table or index) do not need it: the
 previous image ignores what it does not read. Migrations live in
-`remote/drizzle/`; the switch to them kept the old `user_version` and the
-`instances` table, so the release before it still starts on a database the
-Drizzle release has migrated.
+`remote/drizzle/`. Releases before the switch to Drizzle need
+`restore_snapshot=true`, since `0001_drop_legacy_runner` removed the schema
+version and the `instances` table they read.
 
 ## Commit Message Format
 

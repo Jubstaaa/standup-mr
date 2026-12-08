@@ -1,12 +1,10 @@
 import { Database } from 'bun:sqlite'
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { logger } from '../logger/logger'
-import { legacyDatabase } from './legacy.fixtures'
 import { isCurrent, migrate } from './migrations'
 
 const APP_TABLES = [
@@ -27,56 +25,6 @@ function count(sqlite: Database, table: string): number {
 
 function run(sqlite: Database, folder?: string): void {
     migrate(sqlite, drizzle({ client: sqlite }), folder)
-}
-
-function shape(sqlite: Database, table: string) {
-    const columns = sqlite
-        .query<{ name: string; notnull: number; pk: number; type: string }, []>(
-            `PRAGMA table_info(${table})`
-        )
-        .all()
-        .map(({ name, notnull, pk, type }) => ({
-            name,
-            notnull: pk > 0 ? 1 : notnull,
-            pk,
-            type: type.toUpperCase(),
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name))
-    const keys = sqlite
-        .query<
-            { from: string; on_delete: string; table: string; to: string },
-            []
-        >(`PRAGMA foreign_key_list(${table})`)
-        .all()
-        .map(({ from, on_delete, table: parent, to }) => ({
-            from,
-            on_delete,
-            parent,
-            to,
-        }))
-    const indexes = sqlite
-        .query<{ name: string; unique: number }, []>(
-            `PRAGMA index_list(${table})`
-        )
-        .all()
-        .map(index => ({
-            columns: sqlite
-                .query<{ name: string }, []>(`PRAGMA index_info(${index.name})`)
-                .all()
-                .map(column => column.name)
-                .join(','),
-            unique: index.unique,
-        }))
-        .filter(
-            (index, at, all) =>
-                all.findIndex(
-                    other =>
-                        other.columns === index.columns &&
-                        other.unique === index.unique
-                ) === at
-        )
-        .sort((a, b) => a.columns.localeCompare(b.columns))
-    return { columns, indexes, keys }
 }
 
 function tables(sqlite: Database): string[] {
@@ -128,68 +76,18 @@ describe('migrate', () => {
         expect(isCurrent(db)).toBe(true)
     })
 
-    test('builds the same tables, keys and indexes as the last legacy version', () => {
-        const fresh = new Database(':memory:')
-        run(fresh)
-        const legacy = legacyDatabase(5)
-        for (const table of APP_TABLES) {
-            expect(shape(fresh, table)).toEqual(shape(legacy, table))
-        }
-    })
-
-    test('adopts a legacy version 5 database without losing rows', () => {
-        const db = legacyDatabase(5)
+    test('removes what the pre-Drizzle runner left behind', () => {
+        const db = new Database(':memory:')
         db.run(`
-            INSERT INTO connections (id, created_at, last_used_at) VALUES ('live', 1, 2);
-            INSERT INTO accounts (id, connection_id, provider, host, username, source, access_token)
-            VALUES ('a', 'live', 'github', 'github.com', 'dev', 'pat', 'sealed');
-            INSERT INTO schedules (connection_id, time, timezone, days, next_run_at)
-            VALUES ('live', '09:00', 'UTC', '1-5', 3);
+            CREATE TABLE instances (kind text, host text, created_at integer);
+            PRAGMA user_version = 5;
         `)
-
         run(db)
-
-        expect(count(db, 'connections')).toBe(1)
-        expect(count(db, 'accounts')).toBe(1)
-        expect(count(db, 'schedules')).toBe(1)
-        expect(isCurrent(db)).toBe(true)
-    })
-
-    test('keeps what the previous release reads, so it can still be rolled back to', () => {
-        const db = legacyDatabase(5)
-        run(db)
+        expect(tables(db)).toEqual(APP_TABLES)
         expect(
             db.query<{ user_version: number }, []>('PRAGMA user_version').get()
-        ).toEqual({ user_version: 5 })
-        expect(tables(db)).toContain('instances')
+        ).toEqual({ user_version: 0 })
     })
-
-    for (const version of [0, 1, 3] as const) {
-        test(`starts a legacy version ${version} database clean, as the last legacy migration did`, () => {
-            const db = legacyDatabase(version)
-            db.run(`
-                INSERT INTO connections (id, created_at, last_used_at) VALUES ('old', 1, 1);
-                INSERT INTO instances (kind, host, client_id, client_secret, created_at)
-                VALUES ('gitlab', 'git.example.com', 'kept', 'sealed', 1);
-            `)
-            const warned = spyOn(logger, 'warn').mockImplementation(() => {})
-            try {
-                run(db)
-                expect(String(warned.mock.calls[0])).toContain(
-                    `schema version ${version}`
-                )
-            } finally {
-                warned.mockRestore()
-            }
-
-            expect(tables(db)).toEqual([...APP_TABLES, 'instances'].sort())
-            expect(count(db, 'connections')).toBe(0)
-            expect(count(db, 'instances')).toBe(1)
-            expect(shape(db, 'pending')).toEqual(
-                shape(legacyDatabase(5), 'pending')
-            )
-        })
-    }
 
     test('is a no-op when the database is already current', () => {
         const db = new Database(':memory:')
@@ -199,7 +97,7 @@ describe('migrate', () => {
         ).run('live', 1, 2)
         run(db)
         expect(count(db, 'connections')).toBe(1)
-        expect(count(db, '__drizzle_migrations')).toBe(1)
+        expect(count(db, '__drizzle_migrations')).toBe(2)
     })
 
     test('rebuilds a parent table without cascading into its children', () => {

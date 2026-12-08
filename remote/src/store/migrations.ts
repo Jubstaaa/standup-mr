@@ -5,24 +5,9 @@ import { migrate as runDrizzleMigrations } from 'drizzle-orm/bun-sqlite/migrator
 import { readMigrationFiles } from 'drizzle-orm/migrator'
 import { join } from 'node:path'
 
-import { logger } from '../logger/logger'
-
 const MIGRATIONS_FOLDER = join(import.meta.dir, '../../drizzle')
 
 const MIGRATIONS_TABLE = '__drizzle_migrations'
-
-const LAST_LEGACY_VERSION = 5
-
-const LEGACY_TABLES = [
-    'accounts',
-    'clients',
-    'codes',
-    'connection_instances',
-    'connections',
-    'pending',
-    'schedules',
-    'tokens',
-] as const
 
 interface ForeignKeyViolation {
     parent: string
@@ -53,7 +38,6 @@ export function migrate(
     const enforced = pragma(sqlite, 'foreign_keys') === 1
     sqlite.run('PRAGMA foreign_keys = OFF')
     try {
-        retireLegacyRunner(sqlite)
         runDrizzleMigrations(db, { migrationsFolder })
         assertNoDanglingReferences(sqlite)
     } finally {
@@ -75,29 +59,9 @@ function assertNoDanglingReferences(sqlite: Database): void {
     )
 }
 
-function pragma(sqlite: Database, name: 'foreign_keys' | 'user_version') {
+function pragma(sqlite: Database, name: 'foreign_keys') {
     const row = sqlite.query<Record<string, number>, []>(`PRAGMA ${name}`).get()
     return row?.[name] ?? 0
-}
-
-function retireLegacyRunner(sqlite: Database): void {
-    if (tableExists(sqlite, MIGRATIONS_TABLE)) return
-    if (!LEGACY_TABLES.some(table => tableExists(sqlite, table))) return
-
-    const version = pragma(sqlite, 'user_version')
-    if (version >= LAST_LEGACY_VERSION) return
-
-    sqlite
-        .transaction(() => {
-            for (const table of LEGACY_TABLES) {
-                sqlite.run(`DROP TABLE IF EXISTS ${table}`)
-            }
-            sqlite.run(`PRAGMA user_version = ${LAST_LEGACY_VERSION}`)
-        })
-        .immediate()
-    logger.warn(
-        `schema version ${version} predates the clean start of version ${LAST_LEGACY_VERSION}; stored connections were removed and users connect again`
-    )
 }
 
 function tableExists(sqlite: Database, name: string): boolean {
