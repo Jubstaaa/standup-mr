@@ -54,7 +54,7 @@ jobs:
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
             - id: image
-              uses: Jubstaaa/deploy-actions/image-tag@5b8769e67341a3f5ff31b0df0aea22be112f1adf # v4.9.2
+              uses: Jubstaaa/deploy-actions/image-tag@2fca905e75219dcca6b3f8eeae616f6e0e3ecafc # v5.0.1
               with:
                   image: ${{ env.IMAGE }}
                   promote-to: ${{ github.sha }}
@@ -110,7 +110,7 @@ jobs:
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
             - id: verified
-              uses: Jubstaaa/deploy-actions/image-tag@5b8769e67341a3f5ff31b0df0aea22be112f1adf # v4.9.2
+              uses: Jubstaaa/deploy-actions/image-tag@2fca905e75219dcca6b3f8eeae616f6e0e3ecafc # v5.0.1
               with:
                   image: ${{ env.IMAGE }}
                   tag: ${{ env.IMAGE_TAG }}
@@ -121,13 +121,13 @@ jobs:
               run: |
                   echo "::error::$IMAGE:$IMAGE_TAG has no provenance attestation from that commit's tree"
                   exit 1
-            - uses: Jubstaaa/deploy-actions/ssh@5b8769e67341a3f5ff31b0df0aea22be112f1adf # v4.9.2
+            - uses: Jubstaaa/deploy-actions/ssh@2fca905e75219dcca6b3f8eeae616f6e0e3ecafc # v5.0.1
               with:
                   host: ${{ secrets.DO_HOST }}
                   user: deploy
                   key: ${{ secrets.KAMAL_SSH_KEY }}
                   known-hosts: ${{ secrets.DO_KNOWN_HOSTS }}
-            - uses: Jubstaaa/deploy-actions/kamal@5b8769e67341a3f5ff31b0df0aea22be112f1adf # v4.9.2
+            - uses: Jubstaaa/deploy-actions/kamal@2fca905e75219dcca6b3f8eeae616f6e0e3ecafc # v5.0.1
               with:
                   version: ${{ env.IMAGE_TAG }}
                   image: ${{ env.IMAGE }}
