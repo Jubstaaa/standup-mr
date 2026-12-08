@@ -4,6 +4,14 @@ All notable changes to standup-mr are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0](https://github.com/Jubstaaa/standup-mr/compare/v2.0.0...v2.1.0) (2026-12-08)
+
+
+### Features
+
+* **remote:** release the hosted server with Kamal from the image CI tested ([#142](https://github.com/Jubstaaa/standup-mr/issues/142)) ([ade3e5f](https://github.com/Jubstaaa/standup-mr/commit/ade3e5fd2b5f3334b0c5da01d1494f67cda6bde0))
+* run local development in Docker ([#154](https://github.com/Jubstaaa/standup-mr/issues/154)) ([d09787c](https://github.com/Jubstaaa/standup-mr/commit/d09787c30cc9cad574e04eb185f57fc369007ed8))
+
 ## [2.0.0](https://github.com/Jubstaaa/standup-mr/compare/v1.3.0...v2.0.0) (2026-12-07)
 
 
