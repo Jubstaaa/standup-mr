@@ -249,13 +249,21 @@ updated continuously and is not tied to the npm version.
 
 ## Development
 
+Requires Docker only. The hosted server needs two local secrets to boot; generate them once:
+
 ```bash
-bun install
-bun run lint && bun run typecheck && bun run test
-bun run build
+cp remote/.env.example remote/.env
+# in remote/.env: PUBLIC_URL=http://localhost:3007, and ENCRYPTION_KEY and BETTER_AUTH_SECRET from `openssl rand -base64 32`
+docker compose up --watch
 ```
 
-The hosted server's tables are declared in `remote/src/store/schema.ts`. After changing it, run `bun run --cwd remote db:generate` and commit the new file in `remote/drizzle/`; the server applies pending migrations when it starts.
+This installs the dependencies inside the container and runs the hosted server from `remote/` with `bun --watch` on http://localhost:3007; saving a file restarts it, and changing `package.json`, `remote/package.json` or `bun.lock` restarts the container. The SQLite database lives in the `data` volume. Signing in needs the GitHub or GitLab OAuth application entries in `remote/.env`. The first run also installs the lefthook `pre-push` hook, which runs `bun run verify` (format, lint, typecheck, test, knip, jscpd, depcruise, build and the time-zone tests) in the container before every push; if the hook is missing, write it with `docker compose run --rm dev bunx lefthook install`. Run the same checks by hand with:
+
+```bash
+docker compose run --rm dev bun run verify
+```
+
+The hosted server's tables are declared in `remote/src/store/schema.ts`. After changing it, run `docker compose run --rm dev bun run --cwd remote db:generate` and commit the new file in `remote/drizzle/`; the server applies pending migrations when it starts.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -263,7 +271,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 release-please opens the release pull request; merging it publishes the package to npm. A push to `main` that touches `remote/`, `src/`, `skills/`, `config/` or the lockfile runs `deploy.yml`: it reuses the image the pull request built and tested (the build-once tag of the commit's tree, verified by its provenance attestation) and releases it on the droplet with [Kamal](https://kamal-deploy.org) (`config/deploy.yml`), snapshotting the SQLite database first and restoring it if the release fails; to roll back, run it with an older commit SHA as `image_tag`, adding `restore_snapshot` across a migration.
 
-To run your own hosted server, copy `remote/.env.example` to `remote/.env` and fill it in before `docker compose up`: `PUBLIC_URL` is the origin your assistant sees, `ENCRYPTION_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`) that encrypts every stored token (losing it means every user reconnects), `BETTER_AUTH_SECRET` is another random value of at least 32 characters that signs the sign-in flow ([Better Auth](https://www.better-auth.com) is the OAuth server), `GLITCHTIP_DSN` optionally sends server errors to a Sentry-compatible tracker, `BLOCKED_ADDRESSES` lists extra comma-separated addresses a self-hosted host must not resolve to, and the GitHub and GitLab entries are your OAuth applications.
+To run your own hosted server, copy `remote/.env.example` to `remote/.env` and fill it in before `docker compose -f remote/docker-compose.yml up -d`: `PUBLIC_URL` is the origin your assistant sees, `ENCRYPTION_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`) that encrypts every stored token (losing it means every user reconnects), `BETTER_AUTH_SECRET` is another random value of at least 32 characters that signs the sign-in flow ([Better Auth](https://www.better-auth.com) is the OAuth server), `GLITCHTIP_DSN` optionally sends server errors to a Sentry-compatible tracker, `BLOCKED_ADDRESSES` lists extra comma-separated addresses a self-hosted host must not resolve to, and the GitHub and GitLab entries are your OAuth applications.
 
 ## License
 

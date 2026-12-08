@@ -1,0 +1,28 @@
+services:
+    dev:
+        build:
+            dockerfile: remote/Dockerfile
+            target: dev
+        ports:
+            - 127.0.0.1:3007:3000
+        volumes:
+            - .:/app
+            - node_modules:/app/node_modules
+            - remote_node_modules:/app/remote/node_modules
+            - data:/data
+        env_file:
+            - path: remote/.env
+              required: false
+        develop:
+            watch:
+                - path: package.json
+                  action: restart
+                - path: remote/package.json
+                  action: restart
+                - path: bun.lock
+                  action: restart
+
+volumes:
+    node_modules:
+    remote_node_modules:
+    data:

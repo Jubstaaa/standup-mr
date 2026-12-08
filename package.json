@@ -59,6 +59,7 @@
         "audit": "bun audit --audit-level=high",
         "build": "tsup",
         "depcruise": "depcruise src mcp remote/src --config .dependency-cruiser.ts --output-type err-long",
+        "dev": "bun --watch remote/src/index.ts",
         "format": "prettier . --write",
         "format:check": "prettier . --check",
         "jscpd": "jscpd",
@@ -67,7 +68,8 @@
         "prepublishOnly": "tsup",
         "test": "bun test",
         "test:tz": "TZ=Europe/Istanbul bun test ./src/dates/dates.tz.istanbul.cases.ts && TZ=America/Los_Angeles bun test ./src/dates/dates.tz.los-angeles.cases.ts",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit",
+        "verify": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run knip && bun run jscpd && bun run depcruise && bun run build && bun run test:tz"
     },
     "dependencies": {
         "@gitbeaker/core": "^43.8.0",
@@ -89,6 +91,7 @@
         "eslint": "^10.15.0",
         "jscpd": "^5.4.3",
         "knip": "^6.47.0",
+        "lefthook": "^2.3.2",
         "prettier": "^3.10.1",
         "tsup": "^9.0.0",
         "typescript": "npm:@typescript/typescript6@^6.0.2"
