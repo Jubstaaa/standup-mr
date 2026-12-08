@@ -51,29 +51,19 @@ Documentation improvements are always welcome!
 1. Fork the repository
 2. Clone your fork: `git clone https://github.com/YOUR_USERNAME/standup-mr.git`
 3. Create a branch: `git checkout -b feature/your-feature-name`
-4. Install dependencies: `bun install`
+4. Start the dev container (Docker is the only requirement): `docker compose up --watch`
 
 #### Development Setup
 
+Every command runs in the `dev` container; see Development in the [README](README.md).
+
 ```bash
-# Install dependencies
-bun install
+# Format, lint, typecheck, test, knip, jscpd, depcruise, build and the time-zone tests
+docker compose run --rm dev bun run verify
 
-# Run tests
-bun test
-
-# Type check, lint, formatting
-bun run typecheck
-bun run lint
-bun run format:check
-
-# Dead code, duplication, module boundaries
-bun run knip
-bun run jscpd
-bun run depcruise
-
-# Build (CLI + library + MCP server bundle)
-bun run build
+# One check at a time
+docker compose run --rm dev bun test
+docker compose run --rm dev bun run typecheck
 ```
 
 #### Development Workflow

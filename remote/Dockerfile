@@ -1,3 +1,13 @@
+# hadolint ignore=DL3057
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS dev
+RUN apk add --no-cache git \
+    && git config --system safe.directory /app \
+    && install -d -o bun -g bun /app /app/node_modules /app/remote/node_modules /data
+WORKDIR /app
+USER bun
+ENTRYPOINT ["sh", "-c", "bun install --frozen-lockfile && exec \"$@\"", "--"]
+CMD ["bun", "run", "dev"]
+
 FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18
 
 ARG APT_REFRESH=unset
