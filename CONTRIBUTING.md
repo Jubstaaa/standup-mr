@@ -298,7 +298,7 @@ database; if the new container never turns healthy it stops the app, restores
 that snapshot and rolls back to the previous release, because the new one may
 already have migrated the database. A
 failed deploy opens or updates a "Production deploy failed" issue labelled
-`deploy-failure`; close it by hand once production is healthy.
+`deploy-failure`; the next successful deploy closes it.
 
 To roll back to an earlier release, dispatch the workflow from `main` with that
 release's full 40-character commit SHA:
