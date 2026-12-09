@@ -18,20 +18,9 @@ import { main } from './cli'
 const repoRoot = join(import.meta.dir, '..', '..')
 const distCli = join(repoRoot, 'dist', 'cli.js')
 
-function ensureBuilt(): boolean {
-    if (existsSync(distCli)) return true
-    try {
-        execFileSync('bun', ['run', 'build'], {
-            cwd: repoRoot,
-            stdio: 'ignore',
-        })
-    } catch {
-        return false
-    }
-    return existsSync(distCli)
+if (!existsSync(distCli)) {
+    execFileSync('bun', ['run', 'build'], { cwd: repoRoot, stdio: 'inherit' })
 }
-
-const canRunSymlinkTest = ensureBuilt()
 
 function spyOutputs() {
     const stdout = spyOn(process.stdout, 'write').mockImplementation(() => true)
@@ -291,80 +280,69 @@ describe('main', () => {
 })
 
 describe('symlinked entry point', () => {
-    if (!canRunSymlinkTest) {
-        it.skip('runs through a symlink like node_modules/.bin does (dist/cli.js missing and `bun run build` failed)', () => {})
-    } else {
-        it('prints usage and exits 0 when invoked through a symlink, like node_modules/.bin does', () => {
-            const dir = mkdtempSync(join(tmpdir(), 'standup-mr-symlink-'))
-            const link = join(dir, 'standup')
-            symlinkSync(distCli, link)
+    it('prints usage and exits 0 when invoked through a symlink, like node_modules/.bin does', () => {
+        const dir = mkdtempSync(join(tmpdir(), 'standup-mr-symlink-'))
+        const link = join(dir, 'standup')
+        symlinkSync(distCli, link)
 
-            try {
-                const output = execFileSync('node', [link, '--help'], {
-                    encoding: 'utf8',
-                })
-                expect(output).toContain('standup')
-            } finally {
-                rmSync(dir, { force: true, recursive: true })
-            }
-        })
+        try {
+            const output = execFileSync('node', [link, '--help'], {
+                encoding: 'utf8',
+            })
+            expect(output).toContain('standup')
+        } finally {
+            rmSync(dir, { force: true, recursive: true })
+        }
+    })
 
-        it('still finds the standup skill file for instructions when invoked through a symlink', () => {
-            const dir = mkdtempSync(join(tmpdir(), 'standup-mr-symlink-'))
-            const link = join(dir, 'standup')
-            symlinkSync(distCli, link)
+    it('still finds the standup skill file for instructions when invoked through a symlink', () => {
+        const dir = mkdtempSync(join(tmpdir(), 'standup-mr-symlink-'))
+        const link = join(dir, 'standup')
+        symlinkSync(distCli, link)
 
-            try {
-                const output = execFileSync('node', [link, 'instructions'], {
-                    encoding: 'utf8',
-                })
-                expect(output).toContain('# Standup Note')
-                expect(output).not.toContain('name: standup')
-            } finally {
-                rmSync(dir, { force: true, recursive: true })
-            }
-        })
-    }
+        try {
+            const output = execFileSync('node', [link, 'instructions'], {
+                encoding: 'utf8',
+            })
+            expect(output).toContain('# Standup Note')
+            expect(output).not.toContain('name: standup')
+        } finally {
+            rmSync(dir, { force: true, recursive: true })
+        }
+    })
 })
 
 describe('instructions command failure', () => {
-    if (!canRunSymlinkTest) {
-        it.skip('fails loudly, naming the path, when the skill file is missing (dist/cli.js missing and `bun run build` failed)', () => {})
-    } else {
-        it('fails loudly, naming the path it looked for, when the skill file is missing', () => {
-            const dir = mkdtempSync(join(tmpdir(), 'standup-mr-missing-skill-'))
-            cpSync(join(repoRoot, 'dist'), join(dir, 'dist'), {
-                recursive: true,
-            })
-            writeFileSync(
-                join(dir, 'package.json'),
-                JSON.stringify({ type: 'module' })
-            )
-
-            symlinkSync(
-                join(repoRoot, 'node_modules'),
-                join(dir, 'node_modules')
-            )
-            const fakeCli = join(dir, 'dist', 'cli.js')
-
-            try {
-                execFileSync('node', [fakeCli, 'instructions'], {
-                    stdio: ['ignore', 'pipe', 'pipe'],
-                })
-                throw new Error(
-                    'expected `instructions` to exit non-zero when the skill file is missing'
-                )
-            } catch (error) {
-                const failure = error as { status?: number; stderr?: Buffer }
-                expect(failure.status).toBe(1)
-                expect(String(failure.stderr)).toContain(
-                    join(dir, 'skills', 'standup', 'SKILL.md')
-                )
-            } finally {
-                rmSync(dir, { force: true, recursive: true })
-            }
+    it('fails loudly, naming the path it looked for, when the skill file is missing', () => {
+        const dir = mkdtempSync(join(tmpdir(), 'standup-mr-missing-skill-'))
+        cpSync(join(repoRoot, 'dist'), join(dir, 'dist'), {
+            recursive: true,
         })
-    }
+        writeFileSync(
+            join(dir, 'package.json'),
+            JSON.stringify({ type: 'module' })
+        )
+
+        symlinkSync(join(repoRoot, 'node_modules'), join(dir, 'node_modules'))
+        const fakeCli = join(dir, 'dist', 'cli.js')
+
+        try {
+            execFileSync('node', [fakeCli, 'instructions'], {
+                stdio: ['ignore', 'pipe', 'pipe'],
+            })
+            throw new Error(
+                'expected `instructions` to exit non-zero when the skill file is missing'
+            )
+        } catch (error) {
+            const failure = error as { status?: number; stderr?: Buffer }
+            expect(failure.status).toBe(1)
+            expect(String(failure.stderr)).toContain(
+                join(dir, 'skills', 'standup', 'SKILL.md')
+            )
+        } finally {
+            rmSync(dir, { force: true, recursive: true })
+        }
+    })
 })
 
 async function expectMcpHandshake(command: string, args: string[]) {
@@ -488,11 +466,7 @@ describe('mcp command', () => {
         }
     }, 10000)
 
-    if (!canRunSymlinkTest) {
-        it.skip('speaks MCP over stdio from the built bin (dist/cli.js missing and `bun run build` failed)', () => {})
-    } else {
-        it('speaks MCP over stdio from the built bin', async () => {
-            await expectMcpHandshake('node', [distCli])
-        }, 10000)
-    }
+    it('speaks MCP over stdio from the built bin', async () => {
+        await expectMcpHandshake('node', [distCli])
+    }, 10000)
 })
