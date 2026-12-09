@@ -291,8 +291,9 @@ blocks retagging by design.
 ## Deploying and rolling back the hosted server
 
 The `Deploy` workflow runs on every push to `main` that touches the server. It
-reuses the image the pull request built (or builds it when none matches the
-commit's tree), and Kamal releases it through the `production` environment
+runs CI for that commit, reuses the image the pull request built (or builds it
+when none matches the commit's tree), and Kamal releases it, one deploy at a
+time per droplet, through the `production` environment
 (which admits only `main`). Before the release it snapshots the SQLite
 database; if the new container never turns healthy it stops the app, restores
 that snapshot and rolls back to the previous release, because the new one may
@@ -303,15 +304,15 @@ failed deploy opens or updates a "Production deploy failed" issue labelled
 To roll back to an earlier release, dispatch the workflow from `main` with that
 release's full 40-character commit SHA:
 
-    gh workflow run deploy.yml --ref main -f image_tag=<sha>
+    gh workflow run deploy.yml --ref main -f version=<sha>
 
 If a schema migration ran since that release, also pass
-`-f restore_snapshot=true`. The server then starts on the newest database
+`-f restore-snapshot=true`. The server then starts on the newest database
 snapshot taken while that release ran, and every write since is discarded.
 Additive migrations (a new column, table or index) do not need it: the
 previous image ignores what it does not read. Migrations live in
 `remote/drizzle/`. Releases before the switch to Drizzle need
-`restore_snapshot=true`, since `0001_drop_legacy_runner` removed the schema
+`restore-snapshot=true`, since `0001_drop_legacy_runner` removed the schema
 version and the `instances` table they read.
 
 ## Commit Message Format
