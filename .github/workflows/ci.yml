@@ -21,7 +21,7 @@ env:
 
 jobs:
     gate:
-        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
+        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
         with:
             node-version-file: .node-version
             scripts: |
@@ -51,7 +51,7 @@ jobs:
                   password: ${{ secrets.GITHUB_TOKEN }}
             - id: tree
               if: github.event_name == 'pull_request' && env.PUSH == 'true'
-              uses: Jubstaaa/deploy-actions/image-tag@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
+              uses: Jubstaaa/deploy-actions/image-tag@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
               with:
                   image: ${{ env.IMAGE }}
               env:
@@ -79,7 +79,7 @@ jobs:
                   cache-from: type=gha
                   cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
             - if: steps.tree.outputs.found != 'true'
-              uses: Jubstaaa/deploy-actions/image-scan@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
+              uses: Jubstaaa/deploy-actions/image-scan@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
               with:
                   image: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
             - name: Start the image as config/deploy.yml runs it

@@ -54,7 +54,7 @@ jobs:
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
             - id: image
-              uses: Jubstaaa/deploy-actions/image-tag@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
+              uses: Jubstaaa/deploy-actions/image-tag@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
               with:
                   image: ${{ env.IMAGE }}
                   promote-to: ${{ github.sha }}
@@ -112,7 +112,7 @@ jobs:
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
             - id: verified
-              uses: Jubstaaa/deploy-actions/image-tag@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
+              uses: Jubstaaa/deploy-actions/image-tag@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
               with:
                   image: ${{ env.IMAGE }}
                   tag: ${{ env.IMAGE_TAG }}
@@ -123,13 +123,13 @@ jobs:
               run: |
                   echo "::error::$IMAGE:$IMAGE_TAG has no provenance attestation from that commit's tree"
                   exit 1
-            - uses: Jubstaaa/deploy-actions/ssh@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
+            - uses: Jubstaaa/deploy-actions/ssh@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
               with:
                   host: ${{ secrets.DO_HOST }}
                   user: deploy
                   key: ${{ secrets.KAMAL_SSH_KEY }}
                   known-hosts: ${{ secrets.DO_KNOWN_HOSTS }}
-            - uses: Jubstaaa/deploy-actions/kamal@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
+            - uses: Jubstaaa/deploy-actions/kamal@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
               with:
                   version: ${{ env.IMAGE_TAG }}
                   image: ${{ env.IMAGE }}
@@ -146,6 +146,6 @@ jobs:
         permissions:
             issues: write
         steps:
-            - uses: Jubstaaa/deploy-actions/deploy-alert@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
+            - uses: Jubstaaa/deploy-actions/deploy-alert@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
               with:
                   result: ${{ contains(needs.*.result, 'failure') && 'failure' || needs.deploy.result }}
