@@ -4,7 +4,7 @@
     "packages": {
         ".": {
             "release-type": "node",
-            "exclude-paths": [".devcontainer", "compose.yaml", ".github"],
+            "exclude-paths": [".devcontainer", ".github"],
             "extra-files": [
                 {
                     "type": "json",
