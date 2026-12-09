@@ -16,13 +16,13 @@ on:
             - '.github/workflows/ci.yml'
     workflow_dispatch:
         inputs:
-            image_tag:
+            version:
                 description: 'Rollback: redeploy the image of an earlier commit on main, by its full 40-char SHA. Empty deploys HEAD.'
                 required: false
                 default: ''
                 type: string
-            restore_snapshot:
-                description: 'Rollback across a migration: start image_tag on the newest database snapshot taken while it ran, discarding every write since. Needs image_tag.'
+            restore-snapshot:
+                description: 'Rollback across a migration: start version on the newest database snapshot taken while it ran, discarding every write since. Needs version.'
                 required: false
                 default: false
                 type: boolean
@@ -35,7 +35,7 @@ env:
 
 jobs:
     image:
-        if: ${{ !inputs.image_tag }}
+        if: ${{ !inputs.version }}
         runs-on: ubuntu-latest
         timeout-minutes: 5
         permissions:
@@ -54,7 +54,7 @@ jobs:
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
             - id: image
-              uses: Jubstaaa/deploy-actions/image-tag@657b62bdfbe6ba4bb3b9ed67168f12bac77b6249 # v6.1.0
+              uses: Jubstaaa/deploy-actions/image-tag@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
               with:
                   image: ${{ env.IMAGE }}
                   promote-to: ${{ github.sha }}
@@ -63,8 +63,10 @@ jobs:
 
     ci:
         needs: image
-        if: ${{ needs.image.outputs.found != 'true' }}
+        if: ${{ !inputs.version }}
         uses: ./.github/workflows/ci.yml
+        with:
+            build-image: ${{ needs.image.outputs.found != 'true' }}
         permissions:
             contents: read
             packages: write
@@ -74,9 +76,9 @@ jobs:
     deploy:
         environment: production
         needs: [image, ci]
-        if: ${{ !cancelled() && (inputs.image_tag || needs.image.outputs.found == 'true' || needs.ci.result == 'success') }}
+        if: ${{ !cancelled() && (inputs.version || needs.ci.result == 'success') }}
         runs-on: ubuntu-latest
-        timeout-minutes: 15
+        timeout-minutes: 25
         concurrency:
             group: production-deploy
             cancel-in-progress: false
@@ -85,17 +87,17 @@ jobs:
             packages: read
             attestations: read
         env:
-            IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
-            RESTORE_SNAPSHOT: ${{ inputs.restore_snapshot && 'true' || 'false' }}
+            IMAGE_TAG: ${{ inputs.version || github.sha }}
+            RESTORE_SNAPSHOT: ${{ inputs.restore-snapshot && 'true' || 'false' }}
         steps:
             - name: Check that the commit is on main
               env:
                   GH_TOKEN: ${{ github.token }}
-                  ROLLBACK_TAG: ${{ inputs.image_tag }}
+                  ROLLBACK_TAG: ${{ inputs.version }}
               run: |
-                  [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::image_tag must be a full 40-char commit SHA"; exit 1; }
+                  [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::version must be a full 40-char commit SHA"; exit 1; }
                   if [[ "$RESTORE_SNAPSHOT" == true && -z "$ROLLBACK_TAG" ]]; then
-                      echo "::error::restore_snapshot needs image_tag: the snapshot to restore is the one taken while that release ran"
+                      echo "::error::restore-snapshot needs version: the snapshot to restore is the one taken while that release ran"
                       exit 1
                   fi
                   status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$IMAGE_TAG...main" --jq .status)
@@ -110,7 +112,7 @@ jobs:
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
             - id: verified
-              uses: Jubstaaa/deploy-actions/image-tag@657b62bdfbe6ba4bb3b9ed67168f12bac77b6249 # v6.1.0
+              uses: Jubstaaa/deploy-actions/image-tag@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
               with:
                   image: ${{ env.IMAGE }}
                   tag: ${{ env.IMAGE_TAG }}
@@ -121,13 +123,13 @@ jobs:
               run: |
                   echo "::error::$IMAGE:$IMAGE_TAG has no provenance attestation from that commit's tree"
                   exit 1
-            - uses: Jubstaaa/deploy-actions/ssh@657b62bdfbe6ba4bb3b9ed67168f12bac77b6249 # v6.1.0
+            - uses: Jubstaaa/deploy-actions/ssh@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
               with:
                   host: ${{ secrets.DO_HOST }}
                   user: deploy
                   key: ${{ secrets.KAMAL_SSH_KEY }}
                   known-hosts: ${{ secrets.DO_KNOWN_HOSTS }}
-            - uses: Jubstaaa/deploy-actions/kamal@657b62bdfbe6ba4bb3b9ed67168f12bac77b6249 # v6.1.0
+            - uses: Jubstaaa/deploy-actions/kamal@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
               with:
                   version: ${{ env.IMAGE_TAG }}
                   image: ${{ env.IMAGE }}
@@ -144,6 +146,6 @@ jobs:
         permissions:
             issues: write
         steps:
-            - uses: Jubstaaa/deploy-actions/deploy-alert@657b62bdfbe6ba4bb3b9ed67168f12bac77b6249 # v6.1.0
+            - uses: Jubstaaa/deploy-actions/deploy-alert@b6f549b2d8c919fbab2c20120e10f535bb47a3c0 # v6.2.0
               with:
                   result: ${{ contains(needs.*.result, 'failure') && 'failure' || needs.deploy.result }}
