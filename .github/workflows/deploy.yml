@@ -30,43 +30,10 @@ on:
 permissions:
     contents: read
 
-env:
-    IMAGE: ghcr.io/jubstaaa/standup-mr-remote
-
 jobs:
-    image:
-        if: ${{ !inputs.version }}
-        runs-on: ubuntu-latest
-        timeout-minutes: 5
-        permissions:
-            contents: read
-            packages: write
-            attestations: read
-        outputs:
-            found: ${{ steps.image.outputs.found }}
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-            - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-              with:
-                  registry: ghcr.io
-                  username: ${{ github.actor }}
-                  password: ${{ secrets.GITHUB_TOKEN }}
-            - id: image
-              uses: Jubstaaa/deploy-actions/image-tag@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
-              with:
-                  image: ${{ env.IMAGE }}
-                  promote-to: ${{ github.sha }}
-              env:
-                  GH_TOKEN: ${{ github.token }}
-
     ci:
-        needs: image
         if: ${{ !inputs.version }}
         uses: ./.github/workflows/ci.yml
-        with:
-            build-image: ${{ needs.image.outputs.found != 'true' }}
         permissions:
             contents: read
             packages: write
@@ -74,78 +41,25 @@ jobs:
             attestations: write
 
     deploy:
-        environment: production
-        needs: [image, ci]
-        if: ${{ !cancelled() && (inputs.version || needs.ci.result == 'success') }}
-        runs-on: ubuntu-latest
-        timeout-minutes: 25
-        concurrency:
-            group: production-deploy
-            cancel-in-progress: false
+        needs: ci
+        if: ${{ !cancelled() }}
+        uses: Jubstaaa/deploy-actions/.github/workflows/kamal-deploy.yml@08752edf1246f81a73973464fb42757ef7032ab5 # v6.3.0
         permissions:
             contents: read
-            packages: read
-            attestations: read
-        env:
-            IMAGE_TAG: ${{ inputs.version || github.sha }}
-            RESTORE_SNAPSHOT: ${{ inputs.restore-snapshot && 'true' || 'false' }}
-        steps:
-            - name: Check that the commit is on main
-              env:
-                  GH_TOKEN: ${{ github.token }}
-                  ROLLBACK_TAG: ${{ inputs.version }}
-              run: |
-                  [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::version must be a full 40-char commit SHA"; exit 1; }
-                  if [[ "$RESTORE_SNAPSHOT" == true && -z "$ROLLBACK_TAG" ]]; then
-                      echo "::error::restore-snapshot needs version: the snapshot to restore is the one taken while that release ran"
-                      exit 1
-                  fi
-                  status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$IMAGE_TAG...main" --jq .status)
-                  [[ "$status" == ahead || "$status" == identical ]] || { echo "::error::$IMAGE_TAG is not a commit on main"; exit 1; }
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  ref: ${{ env.IMAGE_TAG }}
-                  persist-credentials: false
-            - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-              with:
-                  registry: ghcr.io
-                  username: ${{ github.actor }}
-                  password: ${{ secrets.GITHUB_TOKEN }}
-            - id: verified
-              uses: Jubstaaa/deploy-actions/image-tag@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
-              with:
-                  image: ${{ env.IMAGE }}
-                  tag: ${{ env.IMAGE_TAG }}
-              env:
-                  GH_TOKEN: ${{ github.token }}
-            - name: Refuse an unverified image
-              if: steps.verified.outputs.found != 'true'
-              run: |
-                  echo "::error::$IMAGE:$IMAGE_TAG has no provenance attestation from that commit's tree"
-                  exit 1
-            - uses: Jubstaaa/deploy-actions/ssh@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
-              with:
-                  host: ${{ secrets.DO_HOST }}
-                  user: deploy
-                  key: ${{ secrets.KAMAL_SSH_KEY }}
-                  known-hosts: ${{ secrets.DO_KNOWN_HOSTS }}
-            - uses: Jubstaaa/deploy-actions/kamal@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
-              with:
-                  version: ${{ env.IMAGE_TAG }}
-                  image: ${{ env.IMAGE }}
-                  image-digest: ${{ steps.verified.outputs.digest }}
-                  registry-password: ${{ secrets.GITHUB_TOKEN }}
-                  sqlite-dbs: /opt/standup-mr/data/standup.db
-                  restore-snapshot: ${{ env.RESTORE_SNAPSHOT }}
-
-    alert:
-        needs: [image, ci, deploy]
-        if: ${{ always() && github.ref == 'refs/heads/main' }}
-        runs-on: ubuntu-latest
-        timeout-minutes: 5
-        permissions:
+            packages: write
+            id-token: write
+            attestations: write
             issues: write
-        steps:
-            - uses: Jubstaaa/deploy-actions/deploy-alert@3ce19a37c595d20ba351a5ee97a060daaf795ef1 # v6.2.1
-              with:
-                  result: ${{ contains(needs.*.result, 'failure') && 'failure' || needs.deploy.result }}
+        with:
+            image: ghcr.io/jubstaaa/standup-mr-remote
+            url: https://standup.ilkerbalcilar.com
+            environment: production
+            ci-result: ${{ needs.ci.result }}
+            version: ${{ inputs.version }}
+            restore-snapshot: ${{ inputs.restore-snapshot || false }}
+            sqlite-dbs: /opt/standup-mr/data/standup.db
+            file: remote/Dockerfile
+        secrets:
+            DO_HOST: ${{ secrets.DO_HOST }}
+            DO_KNOWN_HOSTS: ${{ secrets.DO_KNOWN_HOSTS }}
+            KAMAL_SSH_KEY: ${{ secrets.KAMAL_SSH_KEY }}
