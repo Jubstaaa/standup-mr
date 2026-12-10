@@ -43,7 +43,7 @@ jobs:
     deploy:
         needs: ci
         if: ${{ !cancelled() }}
-        uses: Jubstaaa/deploy-actions/.github/workflows/kamal-deploy.yml@08752edf1246f81a73973464fb42757ef7032ab5 # v6.3.0
+        uses: Jubstaaa/deploy-actions/.github/workflows/kamal-deploy.yml@e36d3e3e6cf19216687886570530bd54fd468fa1 # v6.3.3
         permissions:
             contents: read
             packages: write
