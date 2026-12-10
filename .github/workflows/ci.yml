@@ -16,7 +16,7 @@ env:
 
 jobs:
     gate:
-        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@9aa13499d2d2d49bc3994a87456b7347c8bf4ffc # v7.0.0
+        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@bfa7defe91209ebc235f9d48267ca008161ad82e # v7.0.1
         with:
             node-version-file: .node-version
             scripts: |
@@ -46,7 +46,7 @@ jobs:
                   password: ${{ secrets.GITHUB_TOKEN }}
             - id: tree
               if: env.PUSH == 'true'
-              uses: Jubstaaa/deploy-actions/image-tag@9aa13499d2d2d49bc3994a87456b7347c8bf4ffc # v7.0.0
+              uses: Jubstaaa/deploy-actions/image-tag@bfa7defe91209ebc235f9d48267ca008161ad82e # v7.0.1
               with:
                   image: ${{ env.IMAGE }}
               env:
@@ -74,7 +74,7 @@ jobs:
                   cache-from: type=gha
                   cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
             - if: steps.tree.outputs.found != 'true'
-              uses: Jubstaaa/deploy-actions/image-scan@9aa13499d2d2d49bc3994a87456b7347c8bf4ffc # v7.0.0
+              uses: Jubstaaa/deploy-actions/image-scan@bfa7defe91209ebc235f9d48267ca008161ad82e # v7.0.1
               with:
                   image: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
             - name: Start the image as config/deploy.yml runs it
@@ -135,7 +135,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         permissions:
             contents: read
-        uses: Jubstaaa/deploy-actions/.github/workflows/playwright-smoke.yml@9aa13499d2d2d49bc3994a87456b7347c8bf4ffc # v7.0.0
+        uses: Jubstaaa/deploy-actions/.github/workflows/playwright-smoke.yml@bfa7defe91209ebc235f9d48267ca008161ad82e # v7.0.1
         with:
             start-command: env PORT=3000 PUBLIC_URL=http://localhost:3000 DATABASE_PATH=/tmp/standup-smoke.db ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= BETTER_AUTH_SECRET=smoke-placeholder-not-a-secret-000000 bun remote/src/index.ts
             base-urls: http://localhost:3000
