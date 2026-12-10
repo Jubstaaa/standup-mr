@@ -131,13 +131,26 @@ jobs:
                   subject-name: ${{ env.IMAGE }}
                   subject-digest: ${{ steps.push.outputs.digest }}
 
+    smoke:
+        if: ${{ github.event_name == 'pull_request' }}
+        permissions:
+            contents: read
+        uses: Jubstaaa/deploy-actions/.github/workflows/playwright-smoke.yml@9aa13499d2d2d49bc3994a87456b7347c8bf4ffc # v7.0.0
+        with:
+            start-command: env PORT=3000 PUBLIC_URL=http://localhost:3000 DATABASE_PATH=/tmp/standup-smoke.db ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= BETTER_AUTH_SECRET=smoke-placeholder-not-a-secret-000000 bun remote/src/index.ts
+            base-urls: http://localhost:3000
+            paths: |
+                /
+                /privacy
+                /support
+
     check:
         if: always()
-        needs: [gate, image]
+        needs: [gate, image, smoke]
         runs-on: ubuntu-latest
         timeout-minutes: 5
         steps:
             - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
               with:
-                  allowed-skips: image
+                  allowed-skips: image, smoke
                   jobs: ${{ toJSON(needs) }}
