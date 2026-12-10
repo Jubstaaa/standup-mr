@@ -86,9 +86,11 @@ export function createApp(
     app.use(
         secureHeaders({
             contentSecurityPolicy: {
+                connectSrc: ["'self'", 'https://cloudflareinsights.com'],
                 defaultSrc: ["'self'"],
                 frameAncestors: ["'none'"],
                 imgSrc: ["'self'", 'data:'],
+                scriptSrc: ["'self'", 'https://static.cloudflareinsights.com'],
                 styleSrc: ["'self'", "'unsafe-inline'"],
             },
             crossOriginOpenerPolicy: false,
