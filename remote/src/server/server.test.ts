@@ -318,6 +318,9 @@ describe('claude.ai connect flow', () => {
         expect(response.headers.get('content-security-policy')).toContain(
             "frame-ancestors 'none'"
         )
+        expect(response.headers.get('content-security-policy')).toContain(
+            "script-src 'self' https://static.cloudflareinsights.com"
+        )
         expect(response.headers.get('x-content-type-options')).toBe('nosniff')
     })
 
