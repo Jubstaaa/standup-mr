@@ -43,7 +43,7 @@ jobs:
     deploy:
         needs: ci
         if: ${{ !cancelled() }}
-        uses: Jubstaaa/deploy-actions/.github/workflows/kamal-deploy.yml@9aa13499d2d2d49bc3994a87456b7347c8bf4ffc # v7.0.0
+        uses: Jubstaaa/deploy-actions/.github/workflows/kamal-deploy.yml@9ee3dd32a0a1d33d1874a00594253a762225b4e4 # v7.0.2
         permissions:
             contents: read
             packages: write
@@ -69,7 +69,7 @@ jobs:
         if: ${{ needs.deploy.result == 'success' }}
         permissions:
             contents: read
-        uses: Jubstaaa/deploy-actions/.github/workflows/playwright-smoke.yml@9aa13499d2d2d49bc3994a87456b7347c8bf4ffc # v7.0.0
+        uses: Jubstaaa/deploy-actions/.github/workflows/playwright-smoke.yml@9ee3dd32a0a1d33d1874a00594253a762225b4e4 # v7.0.2
         with:
             base-urls: https://standup.ilkerbalcilar.com
             wait-for-url: 60
