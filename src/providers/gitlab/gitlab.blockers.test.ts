@@ -1,6 +1,6 @@
 import type { MergeRequest } from '#standup.types'
 
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it } from 'vitest'
 
 import { routedFetch } from '../base/routes.helpers'
 import { GitLabProvider } from './gitlab'

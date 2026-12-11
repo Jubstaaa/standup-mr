@@ -3,17 +3,17 @@ import type { AxiosResponse } from 'axios'
 import { bodyText } from '@standup/notify/body-text.fixtures'
 import axios from 'axios'
 import { Database } from 'bun:sqlite'
+import { createHash, randomBytes } from 'node:crypto'
+import { Readable } from 'node:stream'
 import {
     afterAll,
     afterEach,
     beforeAll,
     describe,
     expect,
-    spyOn,
     test,
-} from 'bun:test'
-import { createHash, randomBytes } from 'node:crypto'
-import { Readable } from 'node:stream'
+    vi,
+} from 'vitest'
 
 import type { Auth } from '../auth/auth'
 import type { RemoteConfig } from '../config/config.types'
@@ -279,7 +279,7 @@ describe('claude.ai connect flow', () => {
     test('authorize sends the user to the connect page', async () => {
         pagePath = (await startFlow(clientId, { flowJar: jar, state: 'st' }))
             .pagePath
-        expect(pagePath).toStartWith('/connect/')
+        expect(pagePath).toMatch(/^\/connect\//)
         connectionId = connectionOf(pagePath)
 
         const page = await (await browser(pagePath)).text()
@@ -380,7 +380,7 @@ describe('claude.ai connect flow', () => {
         const state = new URL(link.headers.get('location')!).searchParams.get(
             'state'
         )
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const callback = await browser(
                 `/connect/callback/gitlab/broken.example.com?error=server_error&error_description=db+down&state=${state}`
@@ -397,10 +397,12 @@ describe('claude.ai connect flow', () => {
     })
 
     test('an unexpected error renders a message page and is logged', async () => {
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
-        const broken = spyOn(store.accounts, 'list').mockImplementation(() => {
-            throw new Error('disk I/O error')
-        })
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+        const broken = vi
+            .spyOn(store.accounts, 'list')
+            .mockImplementation(() => {
+                throw new Error('disk I/O error')
+            })
         try {
             const response = await browser(pagePath)
             expect(response.status).toBe(500)
@@ -460,7 +462,7 @@ describe('claude.ai connect flow', () => {
             })
         )
         const linkPath = saved.headers.get('location')!
-        expect(linkPath).toEndWith('/link/gitlab/git.example.com')
+        expect(linkPath).toMatch(/\/link\/gitlab\/git\.example\.com$/)
 
         const link = await browser(linkPath)
         const authorize = new URL(link.headers.get('location')!)
@@ -529,8 +531,8 @@ describe('claude.ai connect flow', () => {
                 provider: 'gitlab',
             })
         )
-        expect(saved.headers.get('location')).toEndWith(
-            '/link/gitlab/git.example.com'
+        expect(saved.headers.get('location')).toMatch(
+            /\/link\/gitlab\/git\.example\.com$/
         )
         expect(
             store.instances.get(
@@ -557,7 +559,7 @@ describe('claude.ai connect flow', () => {
         )
         const before = tokenRequests.length
 
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         let callback: Response
         try {
             callback = await browser(
@@ -693,7 +695,9 @@ describe('claude.ai connect flow', () => {
     test('the finished page only sends the user back to the client', async () => {
         const response = await browser(pagePath)
         expect(response.status).toBe(302)
-        expect(response.headers.get('location')).toStartWith(REDIRECT_URI)
+        expect(response.headers.get('location')?.startsWith(REDIRECT_URI)).toBe(
+            true
+        )
     })
 
     test('lists the three tools with the token', async () => {
@@ -814,7 +818,7 @@ describe('the OAuth token exchange', () => {
             status: 200,
             statusText: 'OK',
         } as AxiosResponse<Readable>
-        const request = spyOn(axios, 'request').mockResolvedValue(answer)
+        const request = vi.spyOn(axios, 'request').mockResolvedValue(answer)
         const config = settingsFor(new URL('https://standup.example.com'))
         const tokens = new Store(':memory:', config.encryptionKey)
         try {
@@ -863,7 +867,7 @@ describe('/health', () => {
     test('answers 503 and logs the cause when the database cannot be read', async () => {
         const closed = new Store(':memory:', config.encryptionKey)
         closed.close()
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             expect(await health(closed)).toEqual({
                 body: { ok: false },
@@ -881,7 +885,7 @@ describe('/health', () => {
     test('answers 503 when the schema is behind the code', async () => {
         const { db, store: behind } = openStoreOnDisk()
         db.run('DELETE FROM __drizzle_migrations')
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             expect(await health(behind)).toEqual({
                 body: { ok: false },

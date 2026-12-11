@@ -1,7 +1,7 @@
 import type { FetchLike } from '#standup.types'
 import type { RetryContext } from 'p-retry'
 
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it } from 'vitest'
 
 import {
     ApiError,

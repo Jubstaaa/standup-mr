@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it } from 'vitest'
 
 import { gitlabAt } from '../providers/gitlab/gitlab.tz.helpers'
 import { localAt } from './dates'

@@ -58,11 +58,11 @@ Documentation improvements are always welcome!
 Every command runs in the `dev` container; see Development in the [README](README.md).
 
 ```bash
-# Format, lint, typecheck, test, knip, jscpd, depcruise, build and the time-zone tests
+# Format, lint, typecheck, test (time-zone cases included), knip, jscpd, depcruise, build
 docker compose run --rm dev bun run verify
 
 # One check at a time
-docker compose run --rm dev bun test
+docker compose run --rm dev bun run test
 docker compose run --rm dev bun run typecheck
 ```
 
@@ -96,8 +96,7 @@ docker compose run --rm dev bun run typecheck
     bun run lint
     bun run format:check
     bun run typecheck
-    bun test
-    bun run test:tz
+    bun run test
     bun run audit
     bun run knip          # unused files, exports and dependencies
     bun run jscpd   # copy-paste above the .jscpd.json threshold
@@ -112,27 +111,17 @@ docker compose run --rm dev bun run typecheck
 
     If you touch anything in `src/dates/` or anything that computes "today"
     or "the previous day", run the suite under more than one timezone -
-    `TZ=America/Chicago bun test` and `TZ=Pacific/Kiritimati bun test` are good
-    choices for catching UTC-vs-local bugs.
+    `TZ=America/Chicago bun run test` and `TZ=Pacific/Kiritimati bun run test`
+    are good choices for catching UTC-vs-local bugs.
 
-    **Day-boundary tests belong in a `.cases.ts` file, not `.test.ts`.** Plain
-    `bun test` picks up every `.test.ts` file and runs with its internal clock
-    pinned to UTC unless `TZ` is set in the environment, so a fixed-timezone
-    assertion living in a `.test.ts` file will fail under plain `bun test` (and
-    therefore under CI). That's why the tests asserting a specific local-day
-    boundary live in `src/dates/dates.tz.istanbul.cases.ts` and
-    `src/dates/dates.tz.los-angeles.cases.ts` - named outside the `.test.ts`
-    glob on purpose - and run separately via:
-
-    ```bash
-    bun run test:tz
-    ```
-
-    If you add a new file like this, you must also add it to the `test:tz`
-    chain in `package.json`, or it will silently never run - not in `bun test`,
-    not in `test:tz`, not in CI. The CI and release workflows invoke
-    `bun run test:tz` alongside `bun test`, so a file left out of the chain
-    stays uncovered everywhere.
+    **Day-boundary tests belong in a `.cases.ts` file, not `.test.ts`.** The
+    `unit` project in `vitest.config.ts` runs every `.test.ts` file with `TZ`
+    pinned to UTC, so a fixed-timezone assertion living in a `.test.ts` file
+    fails there. The tests asserting a specific local-day boundary live in
+    `src/dates/dates.tz.istanbul.cases.ts` and
+    `src/dates/dates.tz.los-angeles.cases.ts`, each run by its own project with
+    its own `TZ`. If you add a file like this, add a `timezone(...)` project for
+    it in `vitest.config.ts`, or it will silently never run.
 
 4. **Commit with conventional commits**:
 
@@ -201,7 +190,8 @@ skills/standup/           # Claude Code skill (note-writing playbook)
 
 ### Testing
 
-Using `bun test`. Add tests for new features, and prefer testing behavior
+Using vitest, run under the Bun runtime (`bun --bun vitest`) because the
+remote server uses `bun:sqlite` and `Bun.serve`. Add tests for new features, and prefer testing behavior
 through the public function/CLI surface rather than internals. When you add a
 test for existing but uncovered behavior, mutate the code to confirm the test
 actually fails without the behavior, then restore it - a test that stays green

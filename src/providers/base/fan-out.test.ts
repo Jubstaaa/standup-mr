@@ -1,6 +1,6 @@
 import type { FetchLike } from '#standup.types'
 
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it } from 'vitest'
 
 import { GitHubProvider } from '../github/github'
 import { GitLabProvider } from '../gitlab/gitlab'

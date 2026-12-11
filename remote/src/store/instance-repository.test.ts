@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
+import { beforeEach, describe, expect, test } from 'vitest'
 
 import { Store } from './store'
 import { startConnection } from './store.fixtures'

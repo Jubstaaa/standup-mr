@@ -4,8 +4,8 @@ import type { RequestListener, Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import axios from 'axios'
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createServer } from 'node:http'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import type { Lookup } from './ssrf'
 

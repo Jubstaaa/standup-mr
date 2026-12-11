@@ -1,23 +1,24 @@
 import { postWebhook } from '#notify/notify'
-import { afterEach, describe, expect, it, spyOn } from 'bun:test'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { GitHubProvider } from '../github/github'
 import { GitLabProvider } from '../gitlab/gitlab'
 
 function captureSignals() {
     const signals: (AbortSignal | null | undefined)[] = []
-    const spy = spyOn(globalThis, 'fetch').mockImplementation((async (
-        _url: Request | string | URL,
-        init?: RequestInit
-    ) => {
-        signals.push(init?.signal)
-        return new Response(
-            JSON.stringify({ id: 1, login: 'me', username: 'me' }),
-            {
-                status: 200,
+    const spy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(
+            async (_url: Request | string | URL, init?: RequestInit) => {
+                signals.push(init?.signal)
+                return new Response(
+                    JSON.stringify({ id: 1, login: 'me', username: 'me' }),
+                    {
+                        status: 200,
+                    }
+                )
             }
         )
-    }) as typeof fetch)
     return { signals, spy }
 }
 

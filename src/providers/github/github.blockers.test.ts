@@ -1,6 +1,6 @@
 import type { FetchLike, MergeRequest } from '#standup.types'
 
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it } from 'vitest'
 
 import { REDIRECT, routedFetch } from '../base/routes.helpers'
 import { GitHubProvider } from './github'

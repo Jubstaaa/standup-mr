@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
+import { afterEach, describe, expect, test } from 'vitest'
 
 import type { Webhook } from './store.types'
 

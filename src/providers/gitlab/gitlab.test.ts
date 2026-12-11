@@ -1,6 +1,6 @@
 import type { FetchLike } from '#standup.types'
 
-import { describe, expect, it, mock } from 'bun:test'
+import { describe, expect, it, vi } from 'vitest'
 
 import { GitLabProvider } from './gitlab'
 import { PAGE_CAP } from './gitlab.constants'
@@ -21,7 +21,7 @@ function recordingFetch(
     more = (_call: number) => false
 ): FetchLike & { calls: string[] } {
     const calls: string[] = []
-    const impl = mock(async (url: string, init?: RequestInit) => {
+    const impl = vi.fn(async (url: string, init?: RequestInit) => {
         calls.push(url)
         const headers = new Headers(init?.headers)
         expect(headers.get('authorization')).toBe('Bearer tok')

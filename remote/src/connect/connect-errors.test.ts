@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, test, vi } from 'vitest'
 
 import { AccountError } from '../accounts/accounts'
 import { logger } from '../logger/logger'
@@ -7,7 +7,7 @@ import { HostError } from '../ssrf/ssrf'
 import { digestErrorCode, hostErrorCode } from './connect-errors'
 
 function logged(run: () => unknown): { lines: string; result: unknown } {
-    const spy = spyOn(logger, 'error').mockImplementation(() => {})
+    const spy = vi.spyOn(logger, 'error').mockImplementation(() => {})
     try {
         const result = run()
         return { lines: spy.mock.calls.flat().join(' '), result }

@@ -1,14 +1,14 @@
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
-import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 
 import type { StandupServerTools } from './mcp-tools'
 
 import { createStandupServer, text } from './mcp-tools'
 
-const repoRoot = join(import.meta.dir, '..', '..')
+const repoRoot = join(import.meta.dirname, '..', '..')
 
 async function connected(tools: StandupServerTools) {
     const [clientTransport, serverTransport] =

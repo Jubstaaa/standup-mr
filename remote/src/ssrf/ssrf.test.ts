@@ -2,8 +2,8 @@ import type { AxiosResponse } from 'axios'
 import type { Readable } from 'node:stream'
 
 import axios from 'axios'
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import pLimit from 'p-limit'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import type { Lookup } from './ssrf'
 
