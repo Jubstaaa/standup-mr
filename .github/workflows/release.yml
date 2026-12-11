@@ -43,13 +43,10 @@ jobs:
         run: bun run typecheck
 
       - name: Run tests
-        run: bun test
+        run: bun run test
 
       - name: Dependency audit
         run: bun run audit
-
-      - name: Run timezone-sensitive tests
-        run: bun run test:tz
 
       - name: Build
         run: bun run build

@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test'
 import * as oauth from 'oauth4webapi'
+import { describe, expect, test } from 'vitest'
 
 import { authorizationServer } from './upstream'
 

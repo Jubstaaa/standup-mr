@@ -1,8 +1,8 @@
 import { bodyText } from '@standup/notify/body-text.fixtures'
-import { beforeEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { beforeEach, describe, expect, test } from 'vitest'
 
 import type { ToolContext } from './tools'
 

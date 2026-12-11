@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it } from 'vitest'
 
 import { GitHubProvider } from '../github/github'
 import { GitLabProvider } from '../gitlab/gitlab'
@@ -42,7 +42,7 @@ describe('readTail', () => {
         const text = `${'x'.repeat(50_000)}error: the end`
         const tail = await readTail(streamed(text), 1000)
 
-        expect(tail).toStartWith('[log truncated to its last 1000 bytes]\n')
+        expect(tail).toMatch(/^\[log truncated to its last 1000 bytes\]\n/)
         expect(tail.endsWith(`${'x'.repeat(986)}error: the end`)).toBe(true)
     })
 })
@@ -120,7 +120,7 @@ describe('tailTextFetch', () => {
 
         const log = await (await fetchLog('https://h/log')).text()
 
-        expect(log).toStartWith('[log truncated to its last 2 MiB]\n')
+        expect(log).toMatch(/^\[log truncated to its last 2 MiB\]\n/)
         expect(log.endsWith('error: boom')).toBe(true)
     })
 
@@ -140,7 +140,7 @@ describe('provider body caps', () => {
 
         const trace = await gl.getText(1, 2)
 
-        expect(trace).toStartWith('[log truncated to its last 2 MiB]\n')
+        expect(trace).toMatch(/^\[log truncated to its last 2 MiB\]\n/)
         expect(trace.endsWith('error: boom')).toBe(true)
     })
 

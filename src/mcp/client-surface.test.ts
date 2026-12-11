@@ -5,8 +5,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/server'
 import { createTokenRefresher } from '@remote/accounts/accounts'
 import { Store } from '@remote/store/store'
 import { createRemoteServer } from '@remote/tools/tools'
-import { expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
+import { expect, test } from 'vitest'
 
 import { createServer } from './server'
 

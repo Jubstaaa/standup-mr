@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { logger } from '../logger/logger'
 import { listen, shutdown } from './lifecycle'
@@ -18,7 +18,7 @@ function started() {
 describe('listen', () => {
     test('exits with 1 when the port cannot be bound', () => {
         const { port } = started()
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             let code: number | undefined
             const server = listen(
@@ -60,7 +60,7 @@ describe('shutdown', () => {
     })
 
     test('forces the exit when closing hangs', async () => {
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const code = await new Promise<number>(resolve => {
                 void shutdown({
@@ -78,7 +78,7 @@ describe('shutdown', () => {
     })
 
     test('exits 1 and logs when a step of the shutdown throws', async () => {
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const code = await new Promise<number>(resolve => {
                 void shutdown({

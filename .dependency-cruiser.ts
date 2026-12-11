@@ -73,7 +73,7 @@ const config: IConfiguration = {
     ],
     options: {
         builtInModules: {
-            add: ['bun', 'bun:sqlite', 'bun:test'],
+            add: ['bun', 'bun:sqlite'],
         } as BuiltInModules,
 
         combinedDependencies: true,

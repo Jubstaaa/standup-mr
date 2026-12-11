@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'bun:test'
 import { Hono } from 'hono'
+import { describe, expect, it } from 'vitest'
 
 import { pageMessages, pageUrl, setupUrl } from './connect.urls'
 

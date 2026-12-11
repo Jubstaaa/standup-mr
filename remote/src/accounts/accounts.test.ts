@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import * as oauth from 'oauth4webapi'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { UpstreamApp } from '../upstream/upstream'
 import type { UpstreamTokens } from '../upstream/upstream.types'
@@ -205,7 +205,9 @@ describe('createTokenRefresher', () => {
             refreshResult = async () => {
                 throw refused(code, status)
             }
-            const logged = spyOn(logger, 'error').mockImplementation(() => {})
+            const logged = vi
+                .spyOn(logger, 'error')
+                .mockImplementation(() => {})
             try {
                 const fresh = createTokenRefresher(upstream(), store.accounts)
                 const error = await fresh(linked, 9_999_000).catch(
@@ -228,7 +230,9 @@ describe('createTokenRefresher', () => {
             refreshResult = async () => {
                 throw refused(code, status)
             }
-            const logged = spyOn(logger, 'error').mockImplementation(() => {})
+            const logged = vi
+                .spyOn(logger, 'error')
+                .mockImplementation(() => {})
             try {
                 const fresh = createTokenRefresher(upstream(), store.accounts)
                 const error = await fresh(linked, 9_999_000).catch(
@@ -247,7 +251,7 @@ describe('createTokenRefresher', () => {
             store.accounts.remove(linked.connectionId, linked.id)
             return { accessToken: 'new', expiresAt: 1, refreshToken: 'r2' }
         }
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const fresh = createTokenRefresher(upstream(), store.accounts)
             const error = await fresh(linked, 9_999_000).catch(
@@ -289,7 +293,7 @@ describe('createTokenRefresher', () => {
         refreshResult = async () => {
             throw new Error('ECONNRESET')
         }
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const fresh = createTokenRefresher(upstream(), store.accounts)
             await expect(fresh(linked, 9_999_000)).rejects.toThrow()
@@ -309,7 +313,7 @@ describe('createTokenRefresher', () => {
         refreshResult = async () => {
             throw new Error('ECONNRESET')
         }
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const fresh = createTokenRefresher(upstream(), store.accounts)
             const error = await fresh(linked, 9_999_000).catch(
@@ -333,7 +337,7 @@ describe('createTokenRefresher', () => {
         refreshResult = async () => {
             throw refused('bad_refresh_token', 401)
         }
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const fresh = createTokenRefresher(upstream(), store.accounts)
             await expect(fresh(linked, 9_999_000)).rejects.toThrow()

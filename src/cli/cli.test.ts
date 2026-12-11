@@ -1,4 +1,3 @@
-import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import { execFileSync, spawn } from 'node:child_process'
 import {
     cpSync,
@@ -11,11 +10,12 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { bodyText } from '../notify/body-text.fixtures'
 import { main } from './cli'
 
-const repoRoot = join(import.meta.dir, '..', '..')
+const repoRoot = join(import.meta.dirname, '..', '..')
 const distCli = join(repoRoot, 'dist', 'cli.js')
 
 if (!existsSync(distCli)) {
@@ -23,16 +23,20 @@ if (!existsSync(distCli)) {
 }
 
 function spyOutputs() {
-    const stdout = spyOn(process.stdout, 'write').mockImplementation(() => true)
-    const stderr = spyOn(process.stderr, 'write').mockImplementation(() => true)
+    const stdout = vi
+        .spyOn(process.stdout, 'write')
+        .mockImplementation(() => true)
+    const stderr = vi
+        .spyOn(process.stderr, 'write')
+        .mockImplementation(() => true)
     return { stderr, stdout }
 }
 
 describe('main', () => {
     afterEach(() => {
-        spyOn(process.stdout, 'write').mockRestore()
-        spyOn(process.stderr, 'write').mockRestore()
-        spyOn(globalThis, 'fetch').mockRestore()
+        vi.spyOn(process.stdout, 'write').mockRestore()
+        vi.spyOn(process.stderr, 'write').mockRestore()
+        vi.spyOn(globalThis, 'fetch').mockRestore()
     })
 
     it('prints usage and returns 1 for a bare invocation', async () => {
@@ -84,9 +88,13 @@ describe('main', () => {
 
     it('returns 1 for post without --slack or --discord', async () => {
         const { stderr, stdout } = spyOutputs()
-        const fetchSpy = spyOn(globalThis, 'fetch').mockRejectedValue(
-            new Error('fetch must not be called without --slack or --discord')
-        )
+        const fetchSpy = vi
+            .spyOn(globalThis, 'fetch')
+            .mockRejectedValue(
+                new Error(
+                    'fetch must not be called without --slack or --discord'
+                )
+            )
 
         const code = await main(['post', '--text', 'hello'])
 
@@ -98,9 +106,11 @@ describe('main', () => {
 
     it('returns 1 for post with whitespace-only text', async () => {
         const { stderr, stdout } = spyOutputs()
-        const fetchSpy = spyOn(globalThis, 'fetch').mockRejectedValue(
-            new Error('fetch must not be called for whitespace-only text')
-        )
+        const fetchSpy = vi
+            .spyOn(globalThis, 'fetch')
+            .mockRejectedValue(
+                new Error('fetch must not be called for whitespace-only text')
+            )
 
         const code = await main([
             'post',
@@ -118,9 +128,9 @@ describe('main', () => {
 
     it('posts a slack payload under the text field', async () => {
         const { stderr, stdout } = spyOutputs()
-        const fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(
-            new Response('ok', { status: 200 })
-        )
+        const fetchSpy = vi
+            .spyOn(globalThis, 'fetch')
+            .mockResolvedValue(new Response('ok', { status: 200 }))
 
         const code = await main([
             'post',
@@ -142,9 +152,9 @@ describe('main', () => {
 
     it('posts a discord payload under the content field, not text', async () => {
         const { stderr, stdout } = spyOutputs()
-        const fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(
-            new Response('ok', { status: 200 })
-        )
+        const fetchSpy = vi
+            .spyOn(globalThis, 'fetch')
+            .mockResolvedValue(new Response('ok', { status: 200 }))
 
         const code = await main([
             'post',
@@ -177,9 +187,9 @@ describe('main', () => {
             }
             return new Response('[]', { status: 200 })
         }) as typeof fetch
-        const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
-            fakeFetch
-        )
+        const fetchSpy = vi
+            .spyOn(globalThis, 'fetch')
+            .mockImplementation(fakeFetch)
 
         const code = await main([
             'fetch',
@@ -222,7 +232,7 @@ describe('main', () => {
             }
             return new Response('[]', { status: 200 })
         }) as typeof fetch
-        spyOn(globalThis, 'fetch').mockImplementation(fakeFetch)
+        vi.spyOn(globalThis, 'fetch').mockImplementation(fakeFetch)
 
         const code = await main([
             'fetch',

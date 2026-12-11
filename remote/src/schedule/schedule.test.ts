@@ -1,8 +1,8 @@
 import type { FetchLike } from '@standup/remote-api'
 
 import { bodyText } from '@standup/notify/body-text.fixtures'
-import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { SchedulerDeps } from './schedule.types'
 
@@ -254,7 +254,7 @@ describe('runDueSchedules', () => {
                 ? new Response('down', { status: 500 })
                 : fakeFetch(url, init)
 
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             await runDueSchedules(deps)
             const line = logged.mock.calls.flat().join(' ')
@@ -313,7 +313,7 @@ describe('runDueSchedules', () => {
             { ...WEEKDAYS_0930, timezone: 'Mars/Olympus' },
             MONDAY_0930
         )
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             await runDueSchedules(deps)
             expect(logged.mock.calls.flat().join(' ')).toContain(
@@ -340,7 +340,7 @@ describe('runDueSchedules', () => {
                       if (init?.signal?.aborted) abort()
                       init?.signal?.addEventListener('abort', abort)
                   })
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             await runDueSchedules(deps)
             expect(logged.mock.calls.flat().join(' ')).toContain(
@@ -389,12 +389,12 @@ describe('startScheduler', () => {
     })
 
     test('a failing tick is logged, not left as an unhandled rejection', async () => {
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
-        const listDue = spyOn(store.schedules, 'listDue').mockImplementation(
-            () => {
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+        const listDue = vi
+            .spyOn(store.schedules, 'listDue')
+            .mockImplementation(() => {
                 throw new Error('SQLITE_BUSY')
-            }
-        )
+            })
         try {
             const stop = startScheduler(deps, 5)
             await Bun.sleep(30)
@@ -444,7 +444,7 @@ describe('startScheduler', () => {
             }
             return fakeFetch(url, init)
         }
-        const logged = spyOn(logger, 'error').mockImplementation(() => {})
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         try {
             const stop = startScheduler(deps, 5)
             await running

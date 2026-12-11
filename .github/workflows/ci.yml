@@ -19,8 +19,6 @@ jobs:
         uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@9ee3dd32a0a1d33d1874a00594253a762225b4e4 # v7.0.2
         with:
             node-version-file: .node-version
-            scripts: |
-                test:tz
 
     image:
         needs: gate

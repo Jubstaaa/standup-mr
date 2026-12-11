@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
+import { describe, expect, test } from 'vitest'
 
 import { hashToken, open, randomToken, seal } from './crypto'
 

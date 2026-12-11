@@ -5,7 +5,7 @@ import { migrate as runDrizzleMigrations } from 'drizzle-orm/bun-sqlite/migrator
 import { readMigrationFiles } from 'drizzle-orm/migrator'
 import { join } from 'node:path'
 
-const MIGRATIONS_FOLDER = join(import.meta.dir, '../../drizzle')
+const MIGRATIONS_FOLDER = join(import.meta.dirname, '../../drizzle')
 
 const MIGRATIONS_TABLE = '__drizzle_migrations'
 
