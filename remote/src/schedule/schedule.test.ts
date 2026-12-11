@@ -179,6 +179,38 @@ describe('runDueSchedules', () => {
         expect(posted).toHaveLength(1)
     })
 
+    test('runs schedules due at the same time side by side', async () => {
+        linkGitLab('git.one.com')
+        const second = startConnection(store, 0, 'second').connectionId
+        store.connections.setWebhook(second, { kind: 'slack', url: WEBHOOK })
+        store.schedules.set(second, WEEKDAYS_0930, MONDAY_0930)
+        store.accounts.add({
+            accessToken: 'glpat',
+            connectionId: second,
+            expiresAt: null,
+            host: 'git.two.com',
+            provider: 'gitlab',
+            refreshToken: null,
+            source: 'pat',
+            username: 'ilker',
+        })
+
+        let inFlight = 0
+        let most = 0
+        deps.fetchImpl = async (url, init) => {
+            if (url !== WEBHOOK) return fakeFetch(url, init)
+            inFlight += 1
+            most = Math.max(most, inFlight)
+            await new Promise(resolve => setTimeout(resolve, 20))
+            inFlight -= 1
+            return fakeFetch(url, init)
+        }
+        await runDueSchedules(deps)
+
+        expect(posted).toHaveLength(2)
+        expect(most).toBe(2)
+    })
+
     test('still sends a run that is a little late', async () => {
         linkGitLab('git.one.com')
         clock = MONDAY_0930 + CATCH_UP_LIMIT_MS
@@ -376,19 +408,21 @@ describe('startScheduler', () => {
         }
     })
 
-    test('stopping does not start the next due schedule', async () => {
-        const other = startConnection(store, 0, 'other').connectionId
-        for (const [id, host] of [
-            [connectionId, 'git.one.com'],
-            [other, 'git.two.com'],
-        ] as const) {
+    test('stopping does not start the due schedules still waiting for a slot', async () => {
+        const ids = [
+            connectionId,
+            ...['b', 'c', 'd', 'e'].map(
+                pending => startConnection(store, 0, pending).connectionId
+            ),
+        ]
+        for (const [index, id] of ids.entries()) {
             store.connections.setWebhook(id, { kind: 'slack', url: WEBHOOK })
             store.schedules.set(id, WEEKDAYS_0930, MONDAY_0930)
             store.accounts.add({
                 accessToken: 'glpat',
                 connectionId: id,
                 expiresAt: null,
-                host,
+                host: `git.${String(index)}.com`,
                 provider: 'gitlab',
                 refreshToken: null,
                 source: 'pat',
@@ -415,7 +449,8 @@ describe('startScheduler', () => {
             const stop = startScheduler(deps, 5)
             await running
             await stop()
-            expect(hosts.size).toBe(1)
+            expect(hosts.size).toBeLessThan(ids.length)
+            expect(posted).toHaveLength(0)
         } finally {
             logged.mockRestore()
         }

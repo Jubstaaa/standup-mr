@@ -4,6 +4,7 @@ import { postWebhook } from '@standup/remote-api'
 import { toChatDigest } from '@standup/remote-api'
 import { collect } from '@standup/remote-api'
 import { Cron } from 'croner'
+import pLimit from 'p-limit'
 import { z } from 'zod'
 
 import type { Account } from '../accounts/accounts.types'
@@ -120,20 +121,30 @@ interface Digest {
     warning: null | string
 }
 
+// Run due schedules a few at a time: one by one, the accounts that share the
+// default slot waited behind each other until they passed the catch-up limit
+// and were skipped. claim() keeps a schedule from running twice.
+const SCHEDULE_CONCURRENCY = 4
+
 export async function runDueSchedules(
     deps: SchedulerDeps,
     stopping: AbortSignal = new AbortController().signal
 ): Promise<void> {
-    for (const schedule of deps.store.schedules.listDue(deps.now())) {
-        if (stopping.aborted) return
-        try {
-            await runSchedule(deps, schedule, stopping)
-        } catch (error) {
-            logger.error(
-                `schedule ${schedule.connectionId}: ${errorDetail(error)}`
-            )
-        }
-    }
+    const limit = pLimit(SCHEDULE_CONCURRENCY)
+    await Promise.all(
+        deps.store.schedules.listDue(deps.now()).map(schedule =>
+            limit(async () => {
+                if (stopping.aborted) return
+                try {
+                    await runSchedule(deps, schedule, stopping)
+                } catch (error) {
+                    logger.error(
+                        `schedule ${schedule.connectionId}: ${errorDetail(error)}`
+                    )
+                }
+            })
+        )
+    )
 }
 
 export async function sendDigest(
