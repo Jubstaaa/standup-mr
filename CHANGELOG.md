@@ -4,6 +4,14 @@ All notable changes to standup-mr are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.1](https://github.com/Jubstaaa/standup-mr/compare/v2.1.0...v2.1.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **remote:** allow the Cloudflare Web Analytics beacon in the pages' CSP ([#167](https://github.com/Jubstaaa/standup-mr/issues/167)) ([fd97ae8](https://github.com/Jubstaaa/standup-mr/commit/fd97ae87c34c1dc7e74ba72ffe16e0de6fadda86))
+* run due schedules four at a time so shared slots are not skipped ([#170](https://github.com/Jubstaaa/standup-mr/issues/170)) ([850649d](https://github.com/Jubstaaa/standup-mr/commit/850649d07f08559bafa65cc0fe4c8df9b87161b2))
+
 ## [2.1.0](https://github.com/Jubstaaa/standup-mr/compare/v2.0.0...v2.1.0) (2026-12-08)
 
 
