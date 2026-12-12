@@ -4,7 +4,17 @@
     "packages": {
         ".": {
             "release-type": "node",
-            "exclude-paths": [".devcontainer", ".github"],
+            "exclude-paths": [
+                ".devcontainer",
+                ".github",
+                ".hadolint.yaml",
+                ".kamal",
+                "compose.yaml",
+                "config",
+                "lefthook.yml",
+                "remote",
+                "renovate.json"
+            ],
             "extra-files": [
                 {
                     "type": "json",
