@@ -1,5 +1,6 @@
 import type { FetchLike } from '@standup/remote-api'
 
+import * as Sentry from '@sentry/bun'
 import { postWebhook, WebhookError } from '@standup/remote-api'
 import { toChatDigest } from '@standup/remote-api'
 import { collect } from '@standup/remote-api'
@@ -125,6 +126,14 @@ interface Digest {
 
 const SCHEDULE_CONCURRENCY = 4
 
+const SCHEDULER_MONITOR = 'standup-scheduler'
+
+const SCHEDULER_MONITOR_CONFIG = {
+    checkinMargin: 2,
+    maxRuntime: 5,
+    schedule: { type: 'interval', unit: 'minute', value: 1 },
+} as const
+
 export async function runDueSchedules(
     deps: SchedulerDeps,
     stopping: AbortSignal = new AbortController().signal
@@ -140,6 +149,7 @@ export async function runDueSchedules(
                     logger.error(
                         `schedule ${schedule.connectionId}: ${errorDetail(error)}`
                     )
+                    report(error, schedule.connectionId)
                 }
             })
         )
@@ -166,9 +176,14 @@ export function startScheduler(
     let running: Promise<void> | undefined
     const timer = setInterval(() => {
         if (running) return
-        running = runDueSchedules(deps, stop.signal)
+        running = Sentry.withMonitor(
+            SCHEDULER_MONITOR,
+            () => runDueSchedules(deps, stop.signal),
+            SCHEDULER_MONITOR_CONFIG
+        )
             .catch((error: unknown) => {
                 logger.error(`scheduler tick failed: ${errorDetail(error)}`)
+                Sentry.captureException(error)
             })
             .finally(() => {
                 running = undefined
@@ -252,6 +267,10 @@ function isTransient(error: unknown): boolean {
     return true
 }
 
+function report(error: unknown, connectionId: string): void {
+    Sentry.captureException(error, { tags: { connectionId } })
+}
+
 async function runSchedule(
     deps: SchedulerDeps,
     schedule: Schedule,
@@ -266,6 +285,7 @@ async function runSchedule(
         logger.error(
             `schedule ${connectionId}: next run could not be computed (${errorDetail(error)}); retrying in 24 h`
         )
+        report(error, connectionId)
         deps.store.schedules.markFailed(
             connectionId,
             errorMessage(error),
@@ -327,6 +347,7 @@ async function runSchedule(
             return
         }
         logger.error(`schedule ${connectionId} failed: ${errorDetail(error)}`)
+        if (isTransient(error)) report(error, connectionId)
         deps.store.schedules.markFailed(connectionId, reason, next)
     }
 }
