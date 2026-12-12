@@ -121,9 +121,6 @@ interface Digest {
     warning: null | string
 }
 
-// Run due schedules a few at a time: one by one, the accounts that share the
-// default slot waited behind each other until they passed the catch-up limit
-// and were skipped. claim() keeps a schedule from running twice.
 const SCHEDULE_CONCURRENCY = 4
 
 export async function runDueSchedules(
