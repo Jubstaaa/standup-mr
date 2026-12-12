@@ -15,6 +15,7 @@
     },
     "include": [
         ".dependency-cruiser.ts",
+        ".size-limit.ts",
         "eslint.config.ts",
         "prettier.config.ts",
         "tsup.config.ts",
