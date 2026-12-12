@@ -1,8 +1,14 @@
 import type { FetchLike } from '@standup/remote-api'
 
+import * as Sentry from '@sentry/bun'
 import { bodyText } from '@standup/notify/body-text.fixtures'
 import { randomBytes } from 'node:crypto'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+
+vi.mock('@sentry/bun', () => ({
+    captureException: vi.fn(),
+    withMonitor: (_slug: string, callback: () => unknown) => callback(),
+}))
 
 import type { SchedulerDeps } from './schedule.types'
 
@@ -284,6 +290,43 @@ describe('runDueSchedules', () => {
             dueAt: null,
             nextRunAt: Date.parse('2026-10-13T06:30:00Z'),
         })
+    })
+
+    test('reports a run that failed for good, not one that will be retried', async () => {
+        linkGitLab('git.one.com')
+        const captured = vi.mocked(Sentry.captureException)
+        captured.mockClear()
+        deps.fetchImpl = async (url, init) =>
+            url === WEBHOOK
+                ? new Response('busy', { status: 503 })
+                : fakeFetch(url, init)
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+        const warned = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        try {
+            await runDueSchedules(deps)
+            expect(captured).not.toHaveBeenCalled()
+            clock = MONDAY_0930 + CATCH_UP_LIMIT_MS / 2
+            store.schedules.markFailed(connectionId, 'busy', clock, MONDAY_0930)
+            await runDueSchedules(deps)
+        } finally {
+            logged.mockRestore()
+            warned.mockRestore()
+        }
+        expect(captured).toHaveBeenCalledOnce()
+        expect(captured.mock.calls[0]?.[1]).toEqual({
+            tags: { connectionId },
+        })
+    })
+
+    test('does not report a login the user has to renew', async () => {
+        linkGitLab('git.one.com')
+        const captured = vi.mocked(Sentry.captureException)
+        captured.mockClear()
+        deps.freshAccessToken = async () => {
+            throw new AccountError('The login has expired. Reconnect.')
+        }
+        await runDueSchedules(deps)
+        expect(captured).not.toHaveBeenCalled()
     })
 
     test('runs again a run whose server stopped before it finished', async () => {
