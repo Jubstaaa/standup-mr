@@ -38,6 +38,13 @@
     "imports": {
         "#*": "./src/*.ts"
     },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./package.json": "./package.json"
+    },
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
     "bin": {
@@ -66,9 +73,10 @@
         "knip": "knip --treat-config-hints-as-errors",
         "lint": "eslint .",
         "prepublishOnly": "tsup",
+        "size": "size-limit",
         "test": "bun --bun vitest run",
         "typecheck": "tsc --noEmit",
-        "verify": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run knip && bun run jscpd && bun run depcruise && bun run build"
+        "verify": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run knip && bun run jscpd && bun run depcruise && bun run build && bun run size"
     },
     "dependencies": {
         "@gitbeaker/core": "^43.8.0",
@@ -83,6 +91,7 @@
     "devDependencies": {
         "@jubstaa/config": "^4.1.1",
         "@modelcontextprotocol/client": "^2.4.0",
+        "@size-limit/file": "^14.3.0",
         "@types/bun": "^1.0.0",
         "@types/node": "^22",
         "@typescript/native": "npm:typescript@^7.0.2",
@@ -92,6 +101,7 @@
         "knip": "^6.47.0",
         "lefthook": "^2.3.2",
         "prettier": "^3.10.1",
+        "size-limit": "^14.3.0",
         "tsup": "^9.0.0",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
         "vitest": "^5.1.2"
