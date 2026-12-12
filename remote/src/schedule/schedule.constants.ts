@@ -6,6 +6,10 @@ export const CATCH_UP_LIMIT_MS = 30 * MINUTE
 
 export const SCHEDULE_DEADLINE_MS = 2 * MINUTE
 
+export const RETRY_MIN_DELAY_MS = MINUTE
+
+export const LEASE_MARGIN_MS = MINUTE
+
 export const BROKEN_SCHEDULE_RETRY_MS = 24 * 60 * MINUTE
 
 export const TIMEZONES: readonly string[] = Intl.supportedValuesOf('timeZone')

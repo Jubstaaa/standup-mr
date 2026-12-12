@@ -7,10 +7,15 @@ import { schedules } from './schema'
 export class ScheduleRepository {
     constructor(private readonly db: StoreDb) {}
 
-    claim(connectionId: string, due: number, nextRunAt: number): boolean {
+    claim(
+        connectionId: string,
+        due: number,
+        leaseUntil: number,
+        dueAt: number
+    ): boolean {
         const claimed = this.db
             .update(schedules)
-            .set({ nextRunAt })
+            .set({ dueAt, nextRunAt: leaseUntil })
             .where(
                 and(
                     eq(schedules.connectionId, connectionId),
@@ -46,10 +51,15 @@ export class ScheduleRepository {
             .all()
     }
 
-    markFailed(connectionId: string, error: string, nextRunAt: number): void {
+    markFailed(
+        connectionId: string,
+        error: string,
+        nextRunAt: number,
+        retryOf: null | number = null
+    ): void {
         this.db
             .update(schedules)
-            .set({ lastError: error, nextRunAt })
+            .set({ dueAt: retryOf, lastError: error, nextRunAt })
             .where(eq(schedules.connectionId, connectionId))
             .run()
     }
@@ -63,6 +73,7 @@ export class ScheduleRepository {
         this.db
             .update(schedules)
             .set({
+                dueAt: null,
                 lastError: null,
                 lastSentAt: sentAt,
                 lastWarning: warning,
@@ -79,6 +90,7 @@ export class ScheduleRepository {
     ): void {
         const values = {
             days: settings.days,
+            dueAt: null,
             lastError: null,
             nextRunAt,
             time: settings.time,

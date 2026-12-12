@@ -17,7 +17,7 @@ import {
     runDueSchedules,
     startScheduler,
 } from './schedule'
-import { CATCH_UP_LIMIT_MS } from './schedule.constants'
+import { CATCH_UP_LIMIT_MS, RETRY_MIN_DELAY_MS } from './schedule.constants'
 
 const WEBHOOK = 'https://hooks.slack.com/services/T/B/X'
 const WEEKDAYS_0930 = {
@@ -237,6 +237,68 @@ describe('runDueSchedules', () => {
         expect(store.schedules.get(connectionId)!.lastError).toMatch(/HTTP 404/)
     })
 
+    test('retries a webhook server error later the same day', async () => {
+        linkGitLab('git.one.com')
+        const tuesday = Date.parse('2026-10-13T06:30:00Z')
+        deps.fetchImpl = async (url, init) =>
+            url === WEBHOOK
+                ? new Response('busy', { status: 503 })
+                : fakeFetch(url, init)
+        const warned = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        try {
+            await runDueSchedules(deps)
+        } finally {
+            warned.mockRestore()
+        }
+        expect(store.schedules.get(connectionId)).toMatchObject({
+            dueAt: MONDAY_0930,
+            lastError: 'Webhook rejected the message: HTTP 503.',
+            nextRunAt: MONDAY_0930 + RETRY_MIN_DELAY_MS,
+        })
+
+        deps.fetchImpl = fakeFetch
+        clock = MONDAY_0930 + RETRY_MIN_DELAY_MS
+        await runDueSchedules(deps)
+        expect(posted).toHaveLength(1)
+        expect(store.schedules.get(connectionId)).toMatchObject({
+            dueAt: null,
+            lastError: null,
+            nextRunAt: tuesday,
+        })
+    })
+
+    test('stops retrying once a retry would fall past the catch-up limit', async () => {
+        linkGitLab('git.one.com')
+        clock = MONDAY_0930 + CATCH_UP_LIMIT_MS / 2
+        deps.fetchImpl = async (url, init) =>
+            url === WEBHOOK
+                ? new Response('busy', { status: 503 })
+                : fakeFetch(url, init)
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+        try {
+            await runDueSchedules(deps)
+        } finally {
+            logged.mockRestore()
+        }
+        expect(store.schedules.get(connectionId)).toMatchObject({
+            dueAt: null,
+            nextRunAt: Date.parse('2026-10-13T06:30:00Z'),
+        })
+    })
+
+    test('runs again a run whose server stopped before it finished', async () => {
+        linkGitLab('git.one.com')
+        store.schedules.claim(
+            connectionId,
+            MONDAY_0930,
+            MONDAY_0930 + RETRY_MIN_DELAY_MS,
+            MONDAY_0930
+        )
+        clock = MONDAY_0930 + RETRY_MIN_DELAY_MS
+        await runDueSchedules(deps)
+        expect(posted).toHaveLength(1)
+    })
+
     test('records a missing webhook', async () => {
         linkGitLab('git.one.com')
         store.connections.setWebhook(connectionId, undefined)
@@ -292,9 +354,10 @@ describe('runDueSchedules', () => {
         await runDueSchedules(deps)
 
         expect(posted).toHaveLength(0)
-        expect(store.schedules.get(connectionId)!.lastError).toBe(
-            'No linked account could be read.'
-        )
+        expect(store.schedules.get(connectionId)).toMatchObject({
+            lastError: 'No linked account could be read.',
+            nextRunAt: MONDAY_0930 + RETRY_MIN_DELAY_MS,
+        })
     })
 
     test('records an expired login as the reason when every account has one', async () => {
@@ -328,7 +391,7 @@ describe('runDueSchedules', () => {
         expect(schedule.nextRunAt).toBeGreaterThan(MONDAY_0930)
     })
 
-    test('gives up on a schedule that runs past its deadline', async () => {
+    test('stops a run that passes its deadline and retries it later', async () => {
         linkGitLab('git.one.com')
         deps.scheduleDeadlineMs = 50
         deps.fetchImpl = (url, init) =>
@@ -341,19 +404,22 @@ describe('runDueSchedules', () => {
                       init?.signal?.addEventListener('abort', abort)
                   })
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+        const warned = vi.spyOn(logger, 'warn').mockImplementation(() => {})
         try {
             await runDueSchedules(deps)
-            expect(logged.mock.calls.flat().join(' ')).toContain(
-                `schedule ${connectionId} failed`
+            expect(warned.mock.calls.flat().join(' ')).toContain(
+                `schedule ${connectionId} failed, retrying in 60 s`
             )
         } finally {
             logged.mockRestore()
+            warned.mockRestore()
         }
 
         expect(posted).toHaveLength(0)
-        expect(store.schedules.get(connectionId)!.lastError).toBe(
-            'The run took longer than 0.05 s and was stopped.'
-        )
+        expect(store.schedules.get(connectionId)).toMatchObject({
+            lastError: 'The run took longer than 0.05 s and was stopped.',
+            nextRunAt: MONDAY_0930 + RETRY_MIN_DELAY_MS,
+        })
     })
 })
 

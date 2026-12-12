@@ -27,6 +27,7 @@ export interface PendingConnect {
 
 export interface Schedule extends ScheduleSettings {
     connectionId: string
+    dueAt: null | number
     lastError: null | string
     lastSentAt: null | number
     lastWarning: null | string

@@ -23,16 +23,20 @@ beforeEach(() => {
 
 describe('ScheduleRepository', () => {
     test('claims a due run once, then only for the run it now holds', () => {
-        expect(store.schedules.claim(connectionId, 100, 200)).toBe(true)
-        expect(store.schedules.claim(connectionId, 100, 200)).toBe(false)
-        expect(store.schedules.get(connectionId)!.nextRunAt).toBe(200)
-        expect(store.schedules.claim(connectionId, 200, 300)).toBe(true)
+        expect(store.schedules.claim(connectionId, 100, 200, 100)).toBe(true)
+        expect(store.schedules.claim(connectionId, 100, 200, 100)).toBe(false)
+        expect(store.schedules.get(connectionId)).toMatchObject({
+            dueAt: 100,
+            nextRunAt: 200,
+        })
+        expect(store.schedules.claim(connectionId, 200, 300, 100)).toBe(true)
     })
 
     test('stores the settings and the next run', () => {
         expect(store.schedules.get(connectionId)).toEqual({
             ...SETTINGS,
             connectionId,
+            dueAt: null,
             lastError: null,
             lastSentAt: null,
             lastWarning: null,
@@ -64,6 +68,18 @@ describe('ScheduleRepository', () => {
             lastSentAt: 250,
             nextRunAt: 300,
         })
+    })
+
+    test('keeps the original due time of a run waiting for a retry', () => {
+        store.schedules.claim(connectionId, 100, 160, 100)
+        store.schedules.markFailed(connectionId, 'busy', 130, 100)
+        expect(store.schedules.get(connectionId)).toMatchObject({
+            dueAt: 100,
+            lastError: 'busy',
+            nextRunAt: 130,
+        })
+        store.schedules.markSent(connectionId, 140, 300, null)
+        expect(store.schedules.get(connectionId)!.dueAt).toBeNull()
     })
 
     test('changing the settings clears the last error', () => {

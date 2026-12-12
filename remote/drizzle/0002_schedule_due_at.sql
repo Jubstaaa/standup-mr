@@ -1,0 +1,1 @@
+ALTER TABLE `schedules` ADD `due_at` integer;

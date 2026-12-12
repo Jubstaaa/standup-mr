@@ -1,6 +1,6 @@
 import type { FetchLike } from '@standup/remote-api'
 
-import { postWebhook } from '@standup/remote-api'
+import { postWebhook, WebhookError } from '@standup/remote-api'
 import { toChatDigest } from '@standup/remote-api'
 import { collect } from '@standup/remote-api'
 import { Cron } from 'croner'
@@ -23,6 +23,8 @@ import {
     CATCH_UP_LIMIT_MS,
     DAY_NAMES,
     EVERY_DAY,
+    LEASE_MARGIN_MS,
+    RETRY_MIN_DELAY_MS,
     SCHEDULE_DEADLINE_MS,
     TICK_INTERVAL_MS,
     TIMEZONES,
@@ -242,6 +244,14 @@ function describeDuration(ms: number): string {
     return ms >= 60_000 ? `${ms / 60_000} min` : `${ms / 1000} s`
 }
 
+function isTransient(error: unknown): boolean {
+    if (error instanceof AccountError) return false
+    if (error instanceof ScheduleError)
+        return error.code === 'schedule-accounts-unreadable'
+    if (error instanceof WebhookError) return error.retryable
+    return true
+}
+
 async function runSchedule(
     deps: SchedulerDeps,
     schedule: Schedule,
@@ -264,10 +274,19 @@ async function runSchedule(
         return
     }
 
-    if (!deps.store.schedules.claim(connectionId, schedule.nextRunAt, next)) {
+    const due = schedule.dueAt ?? schedule.nextRunAt
+    const deadlineMs = deps.scheduleDeadlineMs ?? SCHEDULE_DEADLINE_MS
+    if (
+        !deps.store.schedules.claim(
+            connectionId,
+            schedule.nextRunAt,
+            now + deadlineMs + LEASE_MARGIN_MS,
+            due
+        )
+    ) {
         return
     }
-    if (now - schedule.nextRunAt > CATCH_UP_LIMIT_MS) {
+    if (now - due > CATCH_UP_LIMIT_MS) {
         deps.store.schedules.markFailed(
             connectionId,
             `Skipped: the server was busy or down at the scheduled time and the run was over ${describeDuration(CATCH_UP_LIMIT_MS)} late.`,
@@ -276,7 +295,6 @@ async function runSchedule(
         return
     }
     deps.store.connections.touch(connectionId, now)
-    const deadlineMs = deps.scheduleDeadlineMs ?? SCHEDULE_DEADLINE_MS
     const deadline = AbortSignal.timeout(deadlineMs)
     try {
         const warning = await sendDigest(
@@ -291,12 +309,24 @@ async function runSchedule(
         )
         deps.store.schedules.markSent(connectionId, deps.now(), next, warning)
     } catch (error) {
-        logger.error(`schedule ${connectionId} failed: ${errorDetail(error)}`)
         const reason = deadline.aborted
             ? `The run took longer than ${describeDuration(deadlineMs)} and was stopped.`
             : stopping.aborted
               ? 'The server was restarting during this run.'
               : errorMessage(error)
+        const failedAt = deps.now()
+        const retryAt = failedAt + Math.max(RETRY_MIN_DELAY_MS, failedAt - due)
+        if (
+            isTransient(error) &&
+            retryAt - due <= CATCH_UP_LIMIT_MS - TICK_INTERVAL_MS
+        ) {
+            logger.warn(
+                `schedule ${connectionId} failed, retrying in ${String(Math.round((retryAt - failedAt) / 1000))} s: ${errorDetail(error)}`
+            )
+            deps.store.schedules.markFailed(connectionId, reason, retryAt, due)
+            return
+        }
+        logger.error(`schedule ${connectionId} failed: ${errorDetail(error)}`)
         deps.store.schedules.markFailed(connectionId, reason, next)
     }
 }

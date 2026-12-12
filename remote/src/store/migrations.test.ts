@@ -97,7 +97,7 @@ describe('migrate', () => {
         ).run('live', 1, 2)
         run(db)
         expect(count(db, 'connections')).toBe(1)
-        expect(count(db, '__drizzle_migrations')).toBe(2)
+        expect(count(db, '__drizzle_migrations')).toBe(3)
     })
 
     test('rebuilds a parent table without cascading into its children', () => {
