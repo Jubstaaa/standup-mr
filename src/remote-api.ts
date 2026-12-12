@@ -7,7 +7,7 @@ export {
     text,
 } from './mcp-tools/mcp-tools'
 export type { ToolResult } from './mcp-tools/mcp-tools'
-export { inferWebhookKind, postWebhook } from './notify/notify'
+export { inferWebhookKind, postWebhook, WebhookError } from './notify/notify'
 export { WEBHOOK_KINDS } from './notify/notify.constants'
 export type { WebhookKind } from './notify/notify.types'
 export type { Provider } from './providers/base/base.types'

@@ -1,7 +1,7 @@
 import type { FetchLike } from '../standup.types'
 import type { WebhookKind } from './notify.types'
 
-import { timedFetch } from '../providers/base/http'
+import { retryingFetch, timedFetch } from '../providers/base/http'
 import { toChatText } from '../render/chat'
 import { PAYLOAD_FIELD } from './notify.constants'
 
@@ -9,6 +9,16 @@ interface WebhookEndpoint {
     host: string
     kind: WebhookKind
     path: RegExp
+}
+
+export class WebhookError extends Error {
+    readonly retryable: boolean
+
+    constructor(readonly status: number) {
+        super(`Webhook rejected the message: HTTP ${status}.`)
+        this.name = 'WebhookError'
+        this.retryable = status === 429 || status >= 500
+    }
 }
 
 export async function postWebhook(
@@ -24,7 +34,7 @@ export async function postWebhook(
         )
     }
 
-    const response = await fetchImpl(url, {
+    const response = await retryingFetch(fetchImpl)(url, {
         body: JSON.stringify({
             [field]: toChatText(text, kind),
 
@@ -36,11 +46,7 @@ export async function postWebhook(
         redirect: 'manual',
     })
 
-    if (!response.ok) {
-        throw new Error(
-            `Webhook rejected the message: HTTP ${response.status}.`
-        )
-    }
+    if (!response.ok) throw new WebhookError(response.status)
 }
 
 const SLACK_PATH = /^\/(services|workflows|triggers)\//

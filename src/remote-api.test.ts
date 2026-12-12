@@ -16,6 +16,7 @@ const EXPECTED = [
     'text',
     'toChatDigest',
     'WEBHOOK_KINDS',
+    'WebhookError',
 ]
 
 it('exposes exactly the core surface the hosted server builds on', () => {

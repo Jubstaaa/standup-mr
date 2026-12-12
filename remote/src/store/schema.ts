@@ -77,6 +77,7 @@ export const schedules = sqliteTable(
     {
         connectionId: connectionId().primaryKey(),
         days: text().notNull(),
+        dueAt: integer(),
         lastError: text(),
         lastSentAt: integer(),
         lastWarning: text(),

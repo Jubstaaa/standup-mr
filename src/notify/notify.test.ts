@@ -104,6 +104,28 @@ describe('postWebhook', () => {
             postWebhook('https://x', 'hi', 'slack', failing)
         ).rejects.toThrow(/403/)
     })
+
+    it('retries a webhook that answers with a server error', async () => {
+        let calls = 0
+        const flaky: FetchLike = async () => {
+            calls += 1
+            return new Response('', { status: calls === 1 ? 503 : 200 })
+        }
+        await postWebhook('https://x', 'hi', 'slack', flaky)
+        expect(calls).toBe(2)
+    })
+
+    it('does not retry a webhook that refuses the message', async () => {
+        let calls = 0
+        const refusing: FetchLike = async () => {
+            calls += 1
+            return new Response('', { status: 404 })
+        }
+        await expect(
+            postWebhook('https://x', 'hi', 'slack', refusing)
+        ).rejects.toMatchObject({ retryable: false, status: 404 })
+        expect(calls).toBe(1)
+    })
 })
 
 describe('inferWebhookKind', () => {

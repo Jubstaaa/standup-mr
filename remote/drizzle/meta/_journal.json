@@ -15,6 +15,13 @@
             "when": 1796689802685,
             "tag": "0001_drop_legacy_runner",
             "breakpoints": true
+        },
+        {
+            "idx": 2,
+            "version": "6",
+            "when": 1797106538036,
+            "tag": "0002_schedule_due_at",
+            "breakpoints": true
         }
     ]
 }
