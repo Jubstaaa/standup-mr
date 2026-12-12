@@ -4,6 +4,14 @@ All notable changes to standup-mr are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.2](https://github.com/Jubstaaa/standup-mr/compare/v2.1.1...v2.1.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @jubstaa/glitchtip to ^1.1.0 ([#180](https://github.com/Jubstaaa/standup-mr/issues/180)) ([2a0f814](https://github.com/Jubstaaa/standup-mr/commit/2a0f814bb5205e99c09fa7c07ada8a579405f8b3))
+* **remote:** retry a scheduled post that failed for a transient reason ([#176](https://github.com/Jubstaaa/standup-mr/issues/176)) ([a1d181c](https://github.com/Jubstaaa/standup-mr/commit/a1d181c8f9605c6f754b6364e58683954a752ef8))
+
 ## [2.1.1](https://github.com/Jubstaaa/standup-mr/compare/v2.1.0...v2.1.1) (2026-12-11)
 
 
