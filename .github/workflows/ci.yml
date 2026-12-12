@@ -16,7 +16,7 @@ env:
 
 jobs:
     gate:
-        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@9ee3dd32a0a1d33d1874a00594253a762225b4e4 # v7.0.2
+        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@e5963ff3911168bec6cac1e7734a4e5e5279c1fa # v7.1.2
         with:
             node-version-file: .node-version
 
@@ -44,7 +44,7 @@ jobs:
                   password: ${{ secrets.GITHUB_TOKEN }}
             - id: tree
               if: env.PUSH == 'true'
-              uses: Jubstaaa/deploy-actions/image-tag@9ee3dd32a0a1d33d1874a00594253a762225b4e4 # v7.0.2
+              uses: Jubstaaa/deploy-actions/image-tag@e5963ff3911168bec6cac1e7734a4e5e5279c1fa # v7.1.2
               with:
                   image: ${{ env.IMAGE }}
               env:
@@ -72,7 +72,7 @@ jobs:
                   cache-from: type=gha
                   cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
             - if: steps.tree.outputs.found != 'true'
-              uses: Jubstaaa/deploy-actions/image-scan@9ee3dd32a0a1d33d1874a00594253a762225b4e4 # v7.0.2
+              uses: Jubstaaa/deploy-actions/image-scan@e5963ff3911168bec6cac1e7734a4e5e5279c1fa # v7.1.2
               with:
                   image: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
             - name: Start the image as config/deploy.yml runs it
@@ -133,7 +133,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         permissions:
             contents: read
-        uses: Jubstaaa/deploy-actions/.github/workflows/playwright-smoke.yml@9ee3dd32a0a1d33d1874a00594253a762225b4e4 # v7.0.2
+        uses: Jubstaaa/deploy-actions/.github/workflows/playwright-smoke.yml@e5963ff3911168bec6cac1e7734a4e5e5279c1fa # v7.1.2
         with:
             start-command: env PORT=3000 PUBLIC_URL=http://localhost:3000 DATABASE_PATH=/tmp/standup-smoke.db ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= BETTER_AUTH_SECRET=smoke-placeholder-not-a-secret-000000 bun remote/src/index.ts
             base-urls: http://localhost:3000
