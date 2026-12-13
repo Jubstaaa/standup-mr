@@ -23,7 +23,7 @@ const envSchema = z.object({
     GITHUB_CLIENT_SECRET: optional,
     GITLAB_CLIENT_ID: optional,
     GITLAB_CLIENT_SECRET: optional,
-    GLITCHTIP_DSN: optional,
+    SENTRY_DSN: optional,
     PORT: z.coerce.number().int().positive().default(3000),
     PUBLIC_URL: z.url(),
 })
@@ -58,7 +58,7 @@ export function loadConfig(
             values.GITLAB_CLIENT_ID,
             values.GITLAB_CLIENT_SECRET
         ),
-        glitchtipDsn: values.GLITCHTIP_DSN,
+        sentryDsn: values.SENTRY_DSN,
         port: values.PORT,
     }
 }

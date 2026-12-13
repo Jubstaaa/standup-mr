@@ -16,7 +16,7 @@ describe('loadConfig', () => {
         expect(config.databasePath).toBe('/data/standup.db')
         expect(config.github).toBeUndefined()
         expect(config.blockedAddresses).toEqual([])
-        expect(config.glitchtipDsn).toBeUndefined()
+        expect(config.sentryDsn).toBeUndefined()
     })
 
     test('refuses a Better Auth secret that is too short', () => {

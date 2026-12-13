@@ -1,6 +1,6 @@
 services:
     app:
-        image: ghcr.io/jubstaaa/standup-mr-remote:${IMAGE_TAG:-latest}
+        image: ghcr.io/jubstaaa/standup-mr-remote:${IMAGE_TAG:?set IMAGE_TAG to the full SHA of a deployed main commit}
         container_name: standup-mr
         restart: unless-stopped
         mem_limit: 192m
@@ -12,21 +12,8 @@ services:
         security_opt:
             - no-new-privileges:true
         pids_limit: 128
-        healthcheck:
-            test:
-                [
-                    'CMD',
-                    'bun',
-                    '-e',
-                    "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
-                ]
-            interval: 30s
-            timeout: 5s
-            retries: 3
-            start_period: 20s
-            start_interval: 2s
-        env_file: .env
         ports:
             - '127.0.0.1:3007:3000'
         volumes:
             - ${DATA_DIR:-/opt/standup-mr/data}:/data
+            - ./.env:/run/secrets/app.env:ro

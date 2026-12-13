@@ -73,7 +73,7 @@ export function createApp(
     const app = new Hono()
     const mcpUrl = new URL('/mcp', config.baseUrl)
 
-    app.use(sentry(app, { ...sentryOptions, dsn: config.glitchtipDsn }))
+    app.use(sentry(app, { ...sentryOptions, dsn: config.sentryDsn }))
     mountIcons(app)
     app.use(
         secureHeaders({
