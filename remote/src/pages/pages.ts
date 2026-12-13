@@ -1,12 +1,16 @@
+import { html } from 'hono/html'
+
+import type { Html } from '../connect/connect-page'
+
 import { renderDocument, SOURCE_URL } from '../connect/connect-page'
 import { CONTACT_EMAIL, ISSUES_URL, POLICY_UPDATED } from './pages.constants'
 
-const CONTACT = `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`
+const CONTACT = html`<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`
 
-export function renderPrivacyPage(): string {
+export function renderPrivacyPage(): Html {
     return article(
         'Privacy policy',
-        `<p class="updated">Last updated ${POLICY_UPDATED}</p>
+        html`<p class="updated">Last updated ${POLICY_UPDATED}</p>
         <p>standup-mr is an open-source project run by İlker Balcılar. This page covers the hosted connector at standup.ilkerbalcilar.com. The CLI and the local MCP server run on your own machine and send nothing here.</p>
 
         <h2>What is stored</h2>
@@ -45,10 +49,10 @@ export function renderPrivacyPage(): string {
     )
 }
 
-export function renderSupportPage(): string {
+export function renderSupportPage(): Html {
     return article(
         'Support',
-        `<p>Found a bug or need help? <a href="${ISSUES_URL}">Open an issue on GitHub</a>, or write to ${CONTACT}.</p>
+        html`<p>Found a bug or need help? <a href="${ISSUES_URL}">Open an issue on GitHub</a>, or write to ${CONTACT}.</p>
 
         <h2>Common fixes</h2>
         <ul>
@@ -64,10 +68,10 @@ export function renderSupportPage(): string {
     )
 }
 
-function article(title: string, body: string): string {
+function article(title: string, body: Html): Html {
     return renderDocument(
         `${title} · standup-mr`,
-        `<article class="prose">
+        html`<article class="prose">
             <p class="back"><a href="/">standup-mr</a></p>
             <h1>${title}</h1>
             ${body}

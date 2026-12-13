@@ -7,8 +7,8 @@ export interface RemoteConfig {
     github?: AppCredentials | undefined
     githubAppSlug?: string | undefined
     gitlab?: AppCredentials | undefined
-    glitchtipDsn?: string | undefined
     port: number
+    sentryDsn?: string | undefined
 }
 
 interface AppCredentials {
