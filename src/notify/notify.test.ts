@@ -12,20 +12,24 @@ function recordingFetch() {
         contentType: null | string
         url: string
     }[] = []
+
     const impl: FetchLike = async (url, init) => {
         sent.push({
             body: JSON.parse(bodyText(init)),
             contentType: new Headers(init?.headers).get('content-type'),
             url,
         })
+
         return new Response('ok', { status: 200 })
     }
+
     return { impl, sent }
 }
 
 describe('postWebhook', () => {
     it('uses the text field for Slack', async () => {
         const { impl, sent } = recordingFetch()
+
         await postWebhook('https://hooks.example.com/a', 'hello', 'slack', impl)
 
         expect(sent[0]!.body).toEqual({ text: 'hello' })
@@ -34,6 +38,7 @@ describe('postWebhook', () => {
 
     it('uses the content field for Discord', async () => {
         const { impl, sent } = recordingFetch()
+
         await postWebhook(
             'https://discord.example.com/b',
             'hello',
@@ -49,6 +54,7 @@ describe('postWebhook', () => {
 
     it('stops Discord from resolving @everyone or role mentions in the note', async () => {
         const { impl, sent } = recordingFetch()
+
         await postWebhook(
             'https://discord.com/api/webhooks/1/x',
             'fix: @everyone <@&42>',
@@ -64,8 +70,10 @@ describe('postWebhook', () => {
 
     it('does not follow a redirect away from the webhook host', async () => {
         let redirect: RequestInit['redirect']
+
         const moved: FetchLike = async (_url, init) => {
             redirect = init?.redirect
+
             return new Response(null, {
                 headers: { location: 'http://169.254.169.254/' },
                 status: 302,
@@ -85,6 +93,7 @@ describe('postWebhook', () => {
 
     it('posts to the given url', async () => {
         const { impl, sent } = recordingFetch()
+
         await postWebhook('https://hooks.example.com/xyz', 'hi', 'slack', impl)
 
         expect(sent[0]!.url).toBe('https://hooks.example.com/xyz')
@@ -92,6 +101,7 @@ describe('postWebhook', () => {
 
     it('rejects an unknown kind', async () => {
         const { impl } = recordingFetch()
+
         await expect(
             postWebhook('https://x', 'hi', 'teams' as 'slack', impl)
         ).rejects.toThrow(/teams/)
@@ -100,6 +110,7 @@ describe('postWebhook', () => {
     it('rejects when the webhook returns an error status', async () => {
         const failing: FetchLike = async () =>
             new Response('no', { status: 403 })
+
         await expect(
             postWebhook('https://x', 'hi', 'slack', failing)
         ).rejects.toThrow(/403/)
@@ -107,20 +118,26 @@ describe('postWebhook', () => {
 
     it('retries a webhook that answers with a server error', async () => {
         let calls = 0
+
         const flaky: FetchLike = async () => {
             calls += 1
+
             return new Response('', { status: calls === 1 ? 503 : 200 })
         }
+
         await postWebhook('https://x', 'hi', 'slack', flaky)
         expect(calls).toBe(2)
     })
 
     it('does not retry a webhook that refuses the message', async () => {
         let calls = 0
+
         const refusing: FetchLike = async () => {
             calls += 1
+
             return new Response('', { status: 404 })
         }
+
         await expect(
             postWebhook('https://x', 'hi', 'slack', refusing)
         ).rejects.toMatchObject({ retryable: false, status: 404 })
@@ -174,6 +191,7 @@ describe('inferWebhookKind', () => {
                 )
             ).toBe('discord')
         }
+
         expect(
             inferWebhookKind('https://discord.com/api/vx/webhooks/1/x')
         ).toBeNull()
@@ -198,12 +216,14 @@ describe('inferWebhookKind', () => {
 describe('Google Chat support', () => {
     it('sends the text field Google Chat expects', async () => {
         let body = ''
+
         await postWebhook(
             'https://chat.googleapis.com/v1/spaces/A/messages?key=k',
             'note',
             'google-chat',
             async (_url, init) => {
                 body = bodyText(init)
+
                 return new Response('', { status: 200 })
             }
         )
@@ -231,12 +251,14 @@ describe('Google Chat support', () => {
 describe('postWebhook formatting', () => {
     it('rewrites Markdown bold for Slack, which does not render **', async () => {
         let body = ''
+
         await postWebhook(
             'https://hooks.slack.com/x',
             '## Dün\n- **ready**',
             'slack',
             async (_u, init) => {
                 body = bodyText(init)
+
                 return new Response('', { status: 200 })
             }
         )
@@ -246,12 +268,14 @@ describe('postWebhook formatting', () => {
 
     it('sends Discord the Markdown untouched', async () => {
         let body = ''
+
         await postWebhook(
             'https://discord.com/api/webhooks/1/x',
             '## Dün\n- **ready**',
             'discord',
             async (_u, init) => {
                 body = bodyText(init)
+
                 return new Response('', { status: 200 })
             }
         )

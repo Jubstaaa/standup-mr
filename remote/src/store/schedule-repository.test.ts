@@ -46,6 +46,7 @@ describe('ScheduleRepository', () => {
 
     test('lists only the schedules that are due, soonest first', () => {
         const other = startConnection(store, 0, 'other').connectionId
+
         store.schedules.set(other, SETTINGS, 50)
         expect(store.schedules.listDue(100).map(s => s.connectionId)).toEqual([
             other,

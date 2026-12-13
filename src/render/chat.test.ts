@@ -18,6 +18,7 @@ describe('toChatText', () => {
 
     it('leaves Discord alone, since it speaks standard Markdown', () => {
         const md = '## Dün\n\n- **bold** and `code`'
+
         expect(toChatText(md, 'discord')).toBe(md)
     })
 
@@ -42,6 +43,7 @@ describe('toChatText', () => {
             it('keeps an empty heading and long whitespace runs linear', () => {
                 expect(toChatText('##   ', kind)).toBe('**')
                 const started = performance.now()
+
                 toChatText(`#${' '.repeat(50_000)}\t`, kind)
                 expect(performance.now() - started).toBeLessThan(500)
             })
@@ -54,6 +56,7 @@ describe('toChatText', () => {
 
             it('leaves a fenced block and its contents alone', () => {
                 const fenced = '```\n## not a heading\n**not bold**\n```'
+
                 expect(toChatText(fenced, kind)).toBe(fenced)
             })
 

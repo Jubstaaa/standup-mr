@@ -24,6 +24,7 @@ export async function main(argv: string[]): Promise<number> {
 
     if (!command || command === '--help' || command === '-h') {
         process.stdout.write(`${USAGE}\n`)
+
         return command ? 0 : 1
     }
 
@@ -31,23 +32,30 @@ export async function main(argv: string[]): Promise<number> {
         const run = Object.hasOwn(COMMANDS, command)
             ? COMMANDS[command]
             : undefined
+
         if (!run) {
             process.stderr.write(`Unknown command: ${command}\n\n${USAGE}\n`)
+
             return 1
         }
+
         return await run(rest)
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
+
         process.stderr.write(`${message}\n`)
+
         return 1
     }
 }
 
 async function readStdin(): Promise<string> {
     const chunks: Buffer[] = []
+
     for await (const chunk of process.stdin as AsyncIterable<Buffer>) {
         chunks.push(chunk)
     }
+
     return Buffer.concat(chunks).toString('utf8')
 }
 
@@ -64,24 +72,31 @@ async function runFetch(args: string[]): Promise<number> {
     })
 
     const report = await buildReport(connect(values), new Date(), values.lang)
+
     for (const warning of report.warnings) {
         process.stderr.write(`Warning: ${warning}\n`)
     }
+
     const output = values.markdown
         ? toMarkdown(report, values.lang)
         : JSON.stringify(report, null, 1)
+
     process.stdout.write(`${output}\n`)
+
     return 0
 }
 
 function runInstructions(): number {
     process.stdout.write(readStandupSkillBody())
+
     return 0
 }
 
 async function runMcp(): Promise<number> {
     const { main: startMcpServer } = await import('../mcp/server')
+
     await startMcpServer()
+
     return 0
 }
 
@@ -98,36 +113,47 @@ async function runPost(args: string[]): Promise<number> {
 
     const urls = values as Record<string, string | undefined>
     const kind = WEBHOOK_KINDS.find(candidate => urls[candidate])
+
     if (!kind) {
         const flags = WEBHOOK_KINDS.map(candidate => `--${candidate} URL`).join(
             ' | '
         )
+
         process.stderr.write(`Pass one of: ${flags}.\n`)
+
         return 1
     }
+
     const url = urls[kind]
+
     if (!url) {
         process.stderr.write(`Pass --${kind} URL.\n`)
+
         return 1
     }
 
     const text = values.text === '-' ? await readStdin() : values.text
+
     if (!text.trim()) {
         process.stderr.write('Nothing to post: empty text.\n')
+
         return 1
     }
 
     await postWebhook(url, text, kind)
+
     return 0
 }
 
 const entry = process.argv[1]
 let entryUrl: string | undefined
+
 try {
     entryUrl = entry ? pathToFileURL(realpathSync(entry)).href : undefined
 } catch {
     entryUrl = undefined
 }
+
 if (entryUrl && import.meta.url === entryUrl) {
     main(process.argv.slice(2)).then(
         code => {

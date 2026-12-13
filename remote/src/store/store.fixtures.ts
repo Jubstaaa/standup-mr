@@ -26,7 +26,9 @@ export function startConnection(
     pendingId = 'pending'
 ): PendingConnect {
     const connectionId = `user-${pendingId}`
+
     store.connections.ensure(connectionId, now)
+
     return store.pending.create(
         {
             browserSecret: BROWSER_SECRET,
@@ -46,16 +48,22 @@ export function openStoreOnDisk(): StoreOnDisk {
     const key = randomBytes(32)
     const store = new Store(path, key)
     const db = new Database(path, { strict: true })
+
     const cleanup = () => {
         db.close()
         store.close()
         rmSync(dir, { force: true, recursive: true })
     }
+
     const onDisk = { cleanup, db, key, path, store }
+
     opened.push(onDisk)
+
     return onDisk
 }
 
 export function removeStoresOnDisk(): void {
-    for (const onDisk of opened.splice(0)) onDisk.cleanup()
+    for (const onDisk of opened.splice(0)) {
+        onDisk.cleanup()
+    }
 }

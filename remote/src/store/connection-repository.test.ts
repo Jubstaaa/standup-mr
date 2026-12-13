@@ -22,6 +22,7 @@ describe('ConnectionRepository', () => {
     test('sets, reads and clears the webhook', () => {
         const store = new Store(':memory:', randomBytes(32))
         const { connectionId } = startConnection(store)
+
         expect(store.connections.getWebhook(connectionId)).toBeUndefined()
         store.connections.setWebhook(connectionId, WEBHOOK)
         expect(store.connections.getWebhook(connectionId)).toEqual(WEBHOOK)
@@ -32,6 +33,7 @@ describe('ConnectionRepository', () => {
     test('raises a clear error for a stored webhook of an unknown kind', () => {
         const { db, key, store } = openStoreOnDisk()
         const { connectionId } = startConnection(store)
+
         db.query('UPDATE connections SET webhook = ? WHERE id = ?').run(
             seal(key, JSON.stringify({ kind: 'teams', url: WEBHOOK.url })),
             connectionId
@@ -44,6 +46,7 @@ describe('ConnectionRepository', () => {
     test('deleting a connection removes what belongs to it', () => {
         const store = new Store(':memory:', randomBytes(32))
         const { connectionId } = startConnection(store)
+
         store.accounts.add({
             accessToken: 'ghp',
             connectionId,

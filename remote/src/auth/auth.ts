@@ -63,5 +63,6 @@ export function createAuth({ baseUrl, database, mcpUrl, secret }: AuthOptions) {
 
 export async function migrateAuth(auth: Auth): Promise<void> {
     const { runMigrations } = await getMigrations(auth.options)
+
     await runMigrations()
 }

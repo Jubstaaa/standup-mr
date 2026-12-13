@@ -24,8 +24,10 @@ afterEach(removeStoresOnDisk)
 
 function activeConnection(now: number, id: string): string {
     const { connectionId } = startConnection(store, now, id)
+
     store.connections.activate(connectionId, now)
     linkAccount(connectionId)
+
     return connectionId
 }
 
@@ -45,6 +47,7 @@ function linkAccount(connectionId: string) {
 describe('Store.purge', () => {
     test('keeps an active connection and everything it owns', () => {
         const connectionId = activeConnection(0, 'active')
+
         store.purge(PENDING_TTL_MS + 1)
         expect(store.accounts.list(connectionId)).toHaveLength(1)
         expect(store.connections.isActive(connectionId)).toBe(true)
@@ -52,6 +55,7 @@ describe('Store.purge', () => {
 
     test('drops a page nobody finished, with its connection', () => {
         const { connectionId } = startConnection(store, 0, 'abandoned')
+
         linkAccount(connectionId)
         store.purge(PENDING_TTL_MS + 1)
         expect(store.accounts.list(connectionId)).toEqual([])
@@ -62,6 +66,7 @@ describe('Store.purge', () => {
 
     test('drops a connection idle past its lifetime', () => {
         const connectionId = activeConnection(0, 'idle')
+
         store.purge(CONNECTION_IDLE_MS + 1)
         expect(store.accounts.list(connectionId)).toEqual([])
         expect(store.connections.isActive(connectionId)).toBe(false)
@@ -76,6 +81,7 @@ describe('Store.purge', () => {
                 { ...instance, host, kind: 'gitlab' },
                 0
             )
+
         save('a')
         save('b')
         store.instances.markVerified(connectionId, 'gitlab', 'b', 0)
@@ -92,22 +98,26 @@ describe('Store.ping', () => {
 
     test('fails when the schema is behind the code', () => {
         const { db, store: onDisk } = openStoreOnDisk()
+
         db.run('DELETE FROM __drizzle_migrations')
         expect(() => onDisk.ping()).toThrow(/schema version/)
     })
 
     test('fails when a table the code reads is missing', () => {
         const { db, store: onDisk } = openStoreOnDisk()
+
         db.run('DROP TABLE schedules')
         expect(() => onDisk.ping()).toThrow(/schedules/)
     })
 
     test('passes on a database a newer release already migrated', () => {
         const { db, key, path } = openStoreOnDisk()
+
         db.run(
             `INSERT INTO __drizzle_migrations (hash, created_at) VALUES ('newer', ${Date.now() + 60_000})`
         )
         const rolledBack = new Store(path, key)
+
         try {
             expect(() => rolledBack.ping()).not.toThrow()
         } finally {

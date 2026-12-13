@@ -18,11 +18,13 @@ let posted: { body: string; url: string }[]
 beforeEach(() => {
     const store = new Store(':memory:', randomBytes(32))
     const { connectionId } = startConnection(store)
+
     posted = []
     context = {
         connectionId,
         fetchImpl: async (url, init) => {
             posted.push({ body: bodyText(init), url })
+
             return new Response('ok')
         },
         freshAccessToken: createTokenRefresher(
@@ -40,6 +42,7 @@ beforeEach(() => {
 describe('get_standup_data', () => {
     test('fails with a reconnect hint when nothing is linked', async () => {
         const result = await runRemoteStandup({}, context)
+
         expect(result.isError).toBe(true)
         expect(result.content[0]!.text).toMatch(/No account is linked/)
     })
@@ -55,10 +58,13 @@ describe('get_standup_data', () => {
             source: 'pat',
             username: 'ilker',
         })
+
         context.fetchImpl = async () => {
             throw new Error('git.example.com points to a private address.')
         }
+
         const result = await runRemoteStandup({}, context)
+
         expect(result.isError).toBe(true)
         expect(result.content[0]!.text).toContain('private address')
     })
@@ -67,6 +73,7 @@ describe('get_standup_data', () => {
 describe('post_standup_note', () => {
     test('explains how to add a webhook when none is saved', async () => {
         const result = await runRemotePost({ text: 'note' }, context)
+
         expect(result.isError).toBe(true)
         expect(result.content[0]!.text).toBe(NO_WEBHOOK_MESSAGE)
     })
@@ -80,6 +87,7 @@ describe('post_standup_note', () => {
             { text: 'Yesterday: shipped' },
             context
         )
+
         expect(result.isError).toBeUndefined()
         expect(posted[0]!.url).toBe('https://hooks.slack.com/services/T/B/X')
         expect(posted[0]!.body).toContain('shipped')

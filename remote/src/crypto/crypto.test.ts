@@ -16,6 +16,7 @@ describe('seal / open', () => {
 
     test('rejects a tampered ciphertext', () => {
         const sealed = Buffer.from(seal(key, 'value'), 'base64')
+
         sealed[sealed.length - 1]! ^= 1
         expect(() => open(key, sealed.toString('base64'))).toThrow()
     })
@@ -23,6 +24,7 @@ describe('seal / open', () => {
     test('rejects a truncated authentication tag', () => {
         const sealed = Buffer.from(seal(key, ''), 'base64')
         const truncated = sealed.subarray(0, 12 + 4).toString('base64')
+
         expect(() => open(key, truncated)).toThrow()
     })
 
@@ -33,6 +35,7 @@ describe('seal / open', () => {
 
 test('hashToken is stable and not the input', () => {
     const token = randomToken()
+
     expect(hashToken(token)).toBe(hashToken(token))
     expect(hashToken(token)).not.toContain(token)
 })

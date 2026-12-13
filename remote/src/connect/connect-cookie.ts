@@ -7,6 +7,7 @@ export function connectCookie(siteUrl: URL): {
     options: CookieOptions
 } {
     const secure = siteUrl.protocol === 'https:'
+
     return {
         name: secure ? SECURE_CONNECT_COOKIE : CONNECT_COOKIE,
         options: {

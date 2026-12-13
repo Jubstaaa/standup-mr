@@ -48,6 +48,7 @@ export class ConnectionRepository {
             .from(connections)
             .where(eq(connections.id, connectionId))
             .get()
+
         return row?.webhook
             ? parseStored(webhookSchema, open(this.key, row.webhook), 'webhook')
             : undefined
@@ -59,6 +60,7 @@ export class ConnectionRepository {
             .from(connections)
             .where(eq(connections.id, connectionId))
             .get()
+
         return row?.activatedAt != null
     }
 

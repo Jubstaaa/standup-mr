@@ -18,7 +18,11 @@ export async function clientName(
         headers: c.req.raw.headers,
         query: { client_id: clientId },
     })
-    if (!response.ok) return undefined
+
+    if (!response.ok) {
+        return undefined
+    }
+
     return clientSchema.parse(await response.json()).client_name
 }
 
@@ -35,6 +39,7 @@ export async function completeAuthorization(
             headers: c.req.raw.headers,
         })
     )
+
     return consent(auth, c, signedQueryOf(consentUrl), accept)
 }
 
@@ -58,6 +63,7 @@ export async function sessionUserId(
     c: Context
 ): Promise<string | undefined> {
     const session = await auth.api.getSession({ headers: c.req.raw.headers })
+
     return session?.user.id
 }
 
@@ -79,9 +85,11 @@ export async function signInAnonymously(
     )
     const target = await redirectOf(Promise.resolve(response))
     const redirect = c.redirect(target)
+
     for (const cookie of response.headers.getSetCookie()) {
         redirect.headers.append('set-cookie', cookie)
     }
+
     return redirect
 }
 
@@ -90,6 +98,7 @@ export async function verifiedQuery(
     query: string
 ): Promise<undefined | URLSearchParams> {
     const { secret } = await auth.$context
+
     return (await verifyOAuthQueryParams(query, secret))
         ? new URLSearchParams(query)
         : undefined
@@ -97,11 +106,13 @@ export async function verifiedQuery(
 
 async function redirectOf(pending: Promise<Response>): Promise<string> {
     const response = await pending
+
     if (!response.ok) {
         throw new Error(
             `Better Auth answered ${response.status}: ${await response.text()}`
         )
     }
+
     return redirectSchema.parse(await response.json()).url
 }
 

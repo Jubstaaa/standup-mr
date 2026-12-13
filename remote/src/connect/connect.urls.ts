@@ -29,6 +29,7 @@ export function pageMessages(c: Context): {
     const host =
         chosenHost(c)?.host ??
         (isProviderKind(provider) ? defaultHost(provider) : 'that host')
+
     return {
         ...(isKey(CONNECT_ERRORS, error)
             ? { error: CONNECT_ERRORS[error].replace('{host}', host) }
@@ -52,6 +53,7 @@ export function pageUrl(pendingId: string, params: PageParams = {}): string {
         : params.notice
           ? '#schedule'
           : ''
+
     return `${search ? `${base}?${search}` : base}${anchor}`
 }
 

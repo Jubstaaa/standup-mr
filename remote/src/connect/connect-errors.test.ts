@@ -8,8 +8,10 @@ import { digestErrorCode, hostErrorCode } from './connect-errors'
 
 function logged(run: () => unknown): { lines: string; result: unknown } {
     const spy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
     try {
         const result = run()
+
         return { lines: spy.mock.calls.flat().join(' '), result }
     } finally {
         spy.mockRestore()
@@ -21,6 +23,7 @@ describe('hostErrorCode', () => {
         const { lines, result } = logged(() =>
             hostErrorCode(new HostError('bad', 'host-port'))
         )
+
         expect(result).toBe('host-port')
         expect(lines).toBe('')
     })
@@ -29,6 +32,7 @@ describe('hostErrorCode', () => {
         const { lines, result } = logged(() =>
             hostErrorCode(new Error('EAI_AGAIN'), 'token-rejected')
         )
+
         expect(result).toBe('token-rejected')
         expect(lines).toContain('EAI_AGAIN')
     })
@@ -53,6 +57,7 @@ describe('digestErrorCode', () => {
         const { lines, result } = logged(() =>
             digestErrorCode(new Error('HTTP 404 from hooks.slack.com'))
         )
+
         expect(result).toBe('test-failed')
         expect(lines).toContain('HTTP 404')
     })

@@ -13,9 +13,12 @@ const repoRoot = join(import.meta.dirname, '..', '..')
 async function connected(tools: StandupServerTools) {
     const [clientTransport, serverTransport] =
         InMemoryTransport.createLinkedPair()
+
     await createStandupServer(tools).connect(serverTransport)
     const client = new Client({ name: 'test', version: '0.0.0' })
+
     await client.connect(clientTransport)
+
     return client
 }
 
@@ -26,6 +29,7 @@ function recordingTools(calls: unknown[]): StandupServerTools {
             inputSchema: { text: z.string() },
             run: async args => {
                 calls.push(['post', args])
+
                 return text('posted')
             },
         },
@@ -34,6 +38,7 @@ function recordingTools(calls: unknown[]): StandupServerTools {
             inputSchema: { lang: z.string().optional() },
             run: async args => {
                 calls.push(['standup', args])
+
                 return text('report')
             },
         },

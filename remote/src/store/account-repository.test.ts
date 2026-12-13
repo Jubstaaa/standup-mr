@@ -31,6 +31,7 @@ function account(overrides: Partial<NewAccount> = {}): NewAccount {
 describe('AccountRepository', () => {
     test('adds an account and lists it with its tokens', () => {
         const added = store.accounts.add(account())
+
         expect(store.accounts.list(connectionId)).toEqual([added])
         expect(added).toMatchObject({
             accessToken: 'access',
@@ -80,6 +81,7 @@ describe('AccountRepository', () => {
 
     test('keeps the refresh token when a refresh does not return one', () => {
         const { id } = store.accounts.add(account())
+
         store.accounts.updateTokens(id, {
             accessToken: 'new',
             expiresAt: 200,
@@ -94,6 +96,7 @@ describe('AccountRepository', () => {
 
     test('removes an account only from its own connection', () => {
         const { id } = store.accounts.add(account())
+
         store.accounts.remove('another-connection', id)
         expect(store.accounts.list(connectionId)).toHaveLength(1)
         store.accounts.remove(connectionId, id)
@@ -112,6 +115,7 @@ describe('AccountRepository', () => {
 
     test('lets one caller claim a refresh until it ends or expires', () => {
         const { id } = store.accounts.add(account())
+
         expect(store.accounts.claimRefresh(id, 0, 1_000)).toBe(true)
         expect(store.accounts.claimRefresh(id, 500, 1_500)).toBe(false)
         expect(store.accounts.claimRefresh(id, 1_000, 2_000)).toBe(true)
@@ -121,6 +125,7 @@ describe('AccountRepository', () => {
 
     test('saving renewed tokens ends the refresh claim', () => {
         const { id } = store.accounts.add(account())
+
         store.accounts.claimRefresh(id, 0, 1_000)
         store.accounts.updateTokens(id, {
             accessToken: 'a',

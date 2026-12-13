@@ -13,12 +13,15 @@ import { createServer } from './server'
 async function clientSurface(server: McpServer) {
     const [clientTransport, serverTransport] =
         InMemoryTransport.createLinkedPair()
+
     await server.connect(serverTransport)
     const client = new Client({ name: 'surface', version: '0.0.0' })
+
     await client.connect(clientTransport)
 
     const { tools } = await client.listTools()
     const { prompts } = await client.listPrompts()
+
     await client.close()
 
     const surface = {
@@ -37,6 +40,7 @@ async function clientSurface(server: McpServer) {
             .sort((a, b) => a.name.localeCompare(b.name)),
     }
     const wire = JSON.stringify(surface)
+
     return JSON.parse(wire) as unknown
 }
 

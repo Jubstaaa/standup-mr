@@ -6,12 +6,16 @@ import { listen, shutdown } from './lifecycle'
 const servers: ReturnType<typeof Bun.serve>[] = []
 
 afterEach(async () => {
-    for (const server of servers.splice(0)) await server.stop(true)
+    for (const server of servers.splice(0)) {
+        await server.stop(true)
+    }
 })
 
 function started() {
     const server = Bun.serve({ fetch: () => new Response('ok'), port: 0 })
+
     servers.push(server)
+
     return server
 }
 
@@ -19,6 +23,7 @@ describe('listen', () => {
     test('exits with 1 when the port cannot be bound', () => {
         const { port } = started()
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             let code: number | undefined
             const server = listen(
@@ -28,6 +33,7 @@ describe('listen', () => {
                     code = exit
                 }
             )
+
             expect(server).toBeUndefined()
             expect(code).toBe(1)
             expect(String(logged.mock.calls[0])).toContain(String(port))
@@ -52,6 +58,7 @@ describe('shutdown', () => {
                 timeoutMs: 1_000,
             })
         })
+
         expect(code).toBe(0)
         expect(order).toEqual(['scheduler', 'store'])
         expect(
@@ -61,6 +68,7 @@ describe('shutdown', () => {
 
     test('forces the exit when closing hangs', async () => {
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             const code = await new Promise<number>(resolve => {
                 void shutdown({
@@ -71,6 +79,7 @@ describe('shutdown', () => {
                     timeoutMs: 50,
                 })
             })
+
             expect(code).toBe(1)
         } finally {
             logged.mockRestore()
@@ -79,6 +88,7 @@ describe('shutdown', () => {
 
     test('exits 1 and logs when a step of the shutdown throws', async () => {
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             const code = await new Promise<number>(resolve => {
                 void shutdown({
@@ -91,6 +101,7 @@ describe('shutdown', () => {
                     timeoutMs: 1_000,
                 })
             })
+
             expect(code).toBe(1)
             expect(logged.mock.calls.flat().join(' ')).toContain(
                 'database is locked'

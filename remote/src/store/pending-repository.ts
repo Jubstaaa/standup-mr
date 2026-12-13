@@ -41,6 +41,7 @@ export class PendingRepository {
                 oauthQuery: input.oauthQuery,
             })
             .run()
+
         return {
             connectionId: input.connectionId,
             createdAt: now,
@@ -68,6 +69,7 @@ export class PendingRepository {
             .from(pendingTable)
             .where(eq(pendingTable.id, hashToken(pendingId)))
             .get()
+
         return this.toPending(pendingId, row, browserSecret, now)
     }
 
@@ -83,6 +85,7 @@ export class PendingRepository {
             kind: app.kind,
             pendingId: pending.id,
         })
+
         this.db
             .update(pendingTable)
             .set({
@@ -103,7 +106,11 @@ export class PendingRepository {
             .from(pendingTable)
             .where(eq(pendingTable.upstreamState, hashToken(state)))
             .get()
-        if (!row?.upstreamReturn) return undefined
+
+        if (!row?.upstreamReturn) {
+            return undefined
+        }
+
         this.db
             .update(pendingTable)
             .set({ upstreamReturn: null, upstreamState: null })
@@ -115,7 +122,11 @@ export class PendingRepository {
             'upstream login'
         )
         const pending = this.toPending(login.pendingId, row, browserSecret, now)
-        if (!pending) return undefined
+
+        if (!pending) {
+            return undefined
+        }
+
         return {
             codeVerifier: login.codeVerifier,
             host: login.host,
@@ -130,9 +141,18 @@ export class PendingRepository {
         browserSecret: string | undefined,
         now: number
     ): PendingConnect | undefined {
-        if (!row || !browserSecret) return undefined
-        if (row.browserHash !== hashToken(browserSecret)) return undefined
-        if (row.createdAt + PENDING_TTL_MS < now) return undefined
+        if (!row || !browserSecret) {
+            return undefined
+        }
+
+        if (row.browserHash !== hashToken(browserSecret)) {
+            return undefined
+        }
+
+        if (row.createdAt + PENDING_TTL_MS < now) {
+            return undefined
+        }
+
         return {
             connectionId: row.connectionId,
             createdAt: row.createdAt,

@@ -93,6 +93,7 @@ const handleError: ErrorHandler = (error, c) => {
     logger.error(
         `connect ${c.req.method} ${routePath(c)}: ${errorDetail(error)}`
     )
+
     return c.html(
         renderMessagePage(
             'Something went wrong',

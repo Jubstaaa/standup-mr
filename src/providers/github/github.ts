@@ -45,14 +45,20 @@ import {
 
 function ownerRepo(project: string): { owner: string; repo: string } {
     const [owner = '', repo = ''] = project.split('/')
+
     return { owner, repo }
 }
 
 function upTo<T>(cap: number) {
     let pages = 0
+
     return (response: { data: T[] }, done: () => void): T[] => {
         pages += 1
-        if (pages >= cap) done()
+
+        if (pages >= cap) {
+            done()
+        }
+
         return response.data
     }
 }
@@ -90,6 +96,7 @@ export class GitHubProvider implements Provider {
         const diagnosed = await pMap(red, mr => this.tryDiagnose(mr), {
             concurrency: REQUEST_CONCURRENCY,
         })
+
         return diagnosed.filter((row): row is Blocker => row !== null)
     }
 
@@ -109,6 +116,7 @@ export class GitHubProvider implements Provider {
         }
 
         const floor = isoDay(since)
+
         return raw
             .map(event => mapEvent(event))
             .filter(event => event.at.slice(0, 10) >= floor)
@@ -116,15 +124,20 @@ export class GitHubProvider implements Provider {
     }
 
     async getIdentity(): Promise<Identity> {
-        if (this.identity) return this.identity
+        if (this.identity) {
+            return this.identity
+        }
 
         const me = await orNull(this.client.rest.users.getAuthenticated())
+
         if (!me) {
             throw new ApiError(
                 `Could not read the ${this.host} user. Check the host, the token, and network access.`
             )
         }
+
         this.identity = { id: me.data.id, username: me.data.login }
+
         return this.identity
     }
 
@@ -137,15 +150,20 @@ export class GitHubProvider implements Provider {
             })
         )
         const location = first?.headers.location
-        if (!location) return typeof first?.data === 'string' ? first.data : ''
+
+        if (!location) {
+            return typeof first?.data === 'string' ? first.data : ''
+        }
 
         const blob = await this.logFetch(location)
+
         if (!blob.ok) {
             throw new ApiError(
                 `job log unavailable: HTTP ${blob.status}`,
                 blob.status
             )
         }
+
         return await blob.text()
     }
 
@@ -160,9 +178,11 @@ export class GitHubProvider implements Provider {
         const rows = shaped.filter((row): row is MergeRequest => row !== null)
 
         markMissingPipelines(rows)
+
         for (const row of rows) {
             row.bucket = classify(row, today)
         }
+
         return rows
     }
 
@@ -217,7 +237,10 @@ export class GitHubProvider implements Provider {
             })
         )
         const run = runs?.data.workflow_runs.find(row => failed(row.conclusion))
-        if (!run) return null
+
+        if (!run) {
+            return null
+        }
 
         const jobs = await orNull(
             this.client.rest.actions.listJobsForWorkflowRun({
@@ -228,15 +251,23 @@ export class GitHubProvider implements Provider {
             })
         )
         const job = jobs?.data.jobs.find(row => failed(row.conclusion))
-        if (!job) return null
+
+        if (!job) {
+            return null
+        }
 
         let errors: string[]
+
         try {
             errors = extractErrors(await this.getLogText(mr.project, job.id))
         } catch (cause) {
-            if (!degradable(cause)) throw cause
+            if (!degradable(cause)) {
+                throw cause
+            }
+
             errors = [cause.message]
         }
+
         return {
             errors,
             job: job.name,
@@ -255,13 +286,19 @@ export class GitHubProvider implements Provider {
     ): Promise<Blocker | null> {
         const checks = await this.checkRuns(mr.project, sha)
         const run = checks.find(row => failed(row.conclusion))
-        if (!run) return null
+
+        if (!run) {
+            return null
+        }
 
         const summary = [run.output.summary ?? '', run.output.text ?? '']
             .filter(Boolean)
             .join('\n')
         const errors = extractErrors(summary)
-        if (errors.length === 0) return null
+
+        if (errors.length === 0) {
+            return null
+        }
 
         return {
             errors,
@@ -283,12 +320,14 @@ export class GitHubProvider implements Provider {
                 ref: sha,
             })
         )
+
         return checks?.data.check_runs ?? []
     }
 
     private async diagnose(mr: MergeRequest): Promise<Blocker | null> {
         const pull = await this.pull(mr.project, mr.iid)
         const sha = pull?.head.sha
+
         if (!sha) {
             throw new ApiError(
                 `the head commit of #${mr.iid} could not be read`
@@ -296,11 +335,17 @@ export class GitHubProvider implements Provider {
         }
 
         const actions = await this.actionsBlocker(mr, sha)
-        if (actions?.errors.length) return actions
+
+        if (actions?.errors.length) {
+            return actions
+        }
+
         const blocker = (await this.checkRunBlocker(mr, sha)) ?? actions
+
         if (!blocker) {
             throw new ApiError(`no failed job found for commit ${sha}`)
         }
+
         return blocker
     }
 
@@ -311,6 +356,7 @@ export class GitHubProvider implements Provider {
                 pull_number: iid,
             })
         )
+
         return pull?.data ?? null
     }
 
@@ -335,7 +381,10 @@ export class GitHubProvider implements Provider {
         const iid = item.number
 
         const pull = await this.pull(project, iid)
-        if (!pull) return null
+
+        if (!pull) {
+            return null
+        }
 
         const sha = pull.head.sha
         const [checks, reviews] = await Promise.all([
@@ -369,7 +418,10 @@ export class GitHubProvider implements Provider {
         try {
             return await this.diagnose(mr)
         } catch (cause) {
-            if (degradable(cause)) return undiagnosed(mr, cause)
+            if (degradable(cause)) {
+                return undiagnosed(mr, cause)
+            }
+
             throw cause
         }
     }

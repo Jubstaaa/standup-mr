@@ -68,9 +68,12 @@ export function createGuardedLookup(
         lookup(hostname, { ...options, all: true }, (error, result) => {
             if (error) {
                 callback(error, [])
+
                 return
             }
+
             const addresses = result as LookupAddress[]
+
             if (
                 addresses.length === 0 ||
                 addresses.some(
@@ -83,20 +86,27 @@ export function createGuardedLookup(
                     ),
                     []
                 )
+
                 return
             }
+
             if (options.all) {
                 callback(null, addresses)
+
                 return
             }
+
             const [first] = addresses
+
             if (!first) {
                 callback(
                     new HostError(`${hostname} did not resolve to an address.`),
                     []
                 )
+
                 return
             }
+
             callback(null, first.address, first.family)
         })
     }
@@ -108,8 +118,10 @@ export function createHostCheck(lookup: Lookup) {
             lookup(host, {}, error => {
                 if (!error) {
                     resolve()
+
                     return
                 }
+
                 reject(
                     new HostError(
                         `${host} could not be reached as a public host.`
@@ -127,6 +139,7 @@ export function guardedRequestConfig(
     deadlineMs: number = REQUEST_DEADLINE_MS
 ): AxiosRequestConfig {
     const deadline = AbortSignal.timeout(deadlineMs)
+
     return {
         adapter: 'http',
         beforeRedirect: redirectGuard(blocked),
@@ -150,11 +163,15 @@ export function isPublicAddress(
     address: string,
     blocked: ReadonlySet<string> = new Set()
 ): boolean {
-    if (!ipaddr.isValid(address)) return false
+    if (!ipaddr.isValid(address)) {
+        return false
+    }
+
     const parsed = ipaddr.process(address)
 
     const isGlobalUnicast =
         parsed.kind() === 'ipv4' || parsed.match(...IPV6_GLOBAL_UNICAST)
+
     return (
         parsed.range() === 'unicast' &&
         isGlobalUnicast &&
@@ -168,14 +185,17 @@ export function normalizeHost(input: string): string {
         ? trimmed
         : `https://${trimmed}`
     let url: URL
+
     try {
         url = new URL(withScheme)
     } catch {
         throw new HostError(`"${input}" is not a valid host.`, 'host-invalid')
     }
+
     if (url.protocol !== 'https:') {
         throw new HostError('Only https hosts are supported.', 'host-not-https')
     }
+
     if (url.username || url.password) {
         throw new HostError(
             'The host must not contain credentials.',
@@ -221,14 +241,23 @@ export function toFetchResponse(
     limits: BodyLimits
 ): Response {
     const headers = new Headers()
+
     for (const [name, value] of Object.entries(response.headers)) {
-        if (value === undefined || value === null) continue
-        for (const item of [value].flat()) headers.append(name, String(item))
+        if (value === undefined || value === null) {
+            continue
+        }
+
+        for (const item of [value].flat()) {
+            headers.append(name, String(item))
+        }
     }
+
     if (NULL_BODY_STATUSES.has(response.status)) {
         response.data.destroy()
+
         return new Response(null, { headers, status: response.status })
     }
+
     return new Response(streamedBody(response.data, limits), {
         headers,
         status: response.status,
@@ -242,10 +271,13 @@ function assertPublicTarget(
     if (target.protocol !== 'https:') {
         throw new HostError('Only https URLs are fetched.')
     }
+
     if (target.port && target.port !== '443') {
         throw new HostError('Only the default https port (443) is fetched.')
     }
+
     const hostname = target.hostname.replaceAll(/^\[|\]$/g, '')
+
     if (ipaddr.isValid(hostname) && !isPublicAddress(hostname, blocked)) {
         throw new HostError(`${hostname} is a private or reserved address.`)
     }
@@ -266,11 +298,13 @@ export function createGuardedFetch(
         downloads: limits.downloads ?? processDownloads,
         maxResponseBytes: limits.maxResponseBytes ?? Infinity,
     }
+
     return async (url, init) => {
         assertPublicTarget(new URL(url), blocked)
         const response = await axios.request<Readable>(
             guardedRequestConfig(url, init, lookup, blocked)
         )
+
         return toFetchResponse(response, body)
     }
 }

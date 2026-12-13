@@ -96,6 +96,7 @@ export function createApp(
     mountPublicPages(app, store, mcpUrl)
     app.on(['GET', 'POST'], `${AUTH_BASE_PATH}/*`, c => auth.handler(c.req.raw))
     const serverMetadata = oauthProviderAuthServerMetadata(auth)
+
     app.get('/.well-known/oauth-authorization-server', c =>
         serverMetadata(c.req.raw)
     )
@@ -138,6 +139,7 @@ export function createServices(
             }),
         instances: store.instances,
     })
+
     return {
         fetchImpl,
         freshAccessToken: createTokenRefresher(upstream, store.accounts),
@@ -166,11 +168,13 @@ function mountMcp(app: Hono, { auth, mcpUrl, services, store }: McpMount) {
     const mcp = createMcpHandler(
         ctx => {
             const connectionId = ctx.authInfo?.extra?.connectionId
+
             if (typeof connectionId !== 'string') {
                 throw new TypeError(
                     'The MCP request reached the server without a connection.'
                 )
             }
+
             return createRemoteServer({
                 connectionId,
                 fetchImpl,
@@ -192,6 +196,7 @@ function mountMcp(app: Hono, { auth, mcpUrl, services, store }: McpMount) {
                 claims.sub ?? '',
                 typeof claims.azp === 'string' ? claims.azp : ''
             )
+
             if (!store.connections.isActive(connectionId)) {
                 return bearerAuthChallengeResponse(
                     new OAuthError(
@@ -204,7 +209,9 @@ function mountMcp(app: Hono, { auth, mcpUrl, services, store }: McpMount) {
                     }
                 )
             }
+
             store.connections.touch(connectionId, now())
+
             return mcp.fetch(request, {
                 authInfo: {
                     clientId: typeof claims.azp === 'string' ? claims.azp : '',
@@ -237,9 +244,11 @@ function mountPublicPages(app: Hono, store: Store, mcpUrl: URL): void {
     app.get('/health', c => {
         try {
             store.ping()
+
             return c.json({ ok: true })
         } catch (cause) {
             logger.error(`health check failed: ${errorMessage(cause)}`)
+
             return c.json({ ok: false }, 503)
         }
     })

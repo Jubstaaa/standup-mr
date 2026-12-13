@@ -6,6 +6,7 @@ export const SEARCH_CAP = 3
 export const REVIEW_PAGE_CAP = 2
 
 const EVENT_FEED_CAP = 300
+
 export const EVENTS_PAGE_CAP = EVENT_FEED_CAP / PAGE_SIZE
 
 export const FAILED_CONCLUSIONS = new Set([

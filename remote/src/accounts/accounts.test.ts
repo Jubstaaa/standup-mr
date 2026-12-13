@@ -83,6 +83,7 @@ describe('createTokenRefresher', () => {
     const upstream = () => ({
         refresh: async () => {
             refreshCalls += 1
+
             return refreshResult()
         },
         resolve: () => githubApp,
@@ -117,14 +118,17 @@ describe('createTokenRefresher', () => {
 
     test('keeps a token that is still valid', async () => {
         const fresh = createTokenRefresher(upstream(), store.accounts)
+
         expect(await fresh(linked, 0)).toBe('old')
         expect(refreshCalls).toBe(0)
     })
 
     test('refreshes a token about to expire and stores the new one', async () => {
         const fresh = createTokenRefresher(upstream(), store.accounts)
+
         expect(await fresh(linked, 9_999_000)).toBe('new')
         const [stored] = store.accounts.list(linked.connectionId)
+
         expect(stored!.accessToken).toBe('new')
         expect(stored!.refreshToken).toBe('refresh-2')
     })
@@ -135,12 +139,14 @@ describe('createTokenRefresher', () => {
             fresh(linked, 9_999_000),
             fresh(linked, 9_999_000),
         ])
+
         expect(tokens).toEqual(['new', 'new'])
         expect(refreshCalls).toBe(1)
     })
 
     test('uses the stored token when a stale copy comes in after a refresh', async () => {
         const fresh = createTokenRefresher(upstream(), store.accounts)
+
         await fresh(linked, 9_999_000)
 
         expect(await fresh(linked, 9_999_000)).toBe('new')
@@ -153,12 +159,14 @@ describe('createTokenRefresher', () => {
             {
                 refresh: async (_app, refreshToken) => {
                     spent.push(refreshToken)
+
                     return { accessToken: 'n', expiresAt: 0, refreshToken: 'r' }
                 },
                 resolve: () => githubApp,
             },
             store.accounts
         )
+
         store.accounts.updateTokens(linked.id, {
             accessToken: 'rotated',
             expiresAt: 10_000_000,
@@ -175,11 +183,13 @@ describe('createTokenRefresher', () => {
                 refresh: () => refreshResult(),
                 resolve: (_kind, _host, connectionId) => {
                     asked.push(connectionId)
+
                     return githubApp
                 },
             },
             store.accounts
         )
+
         await fresh(linked, 9_999_000)
         expect(asked).toEqual([linked.connectionId])
     })
@@ -188,10 +198,12 @@ describe('createTokenRefresher', () => {
         refreshResult = async () => {
             throw refused('invalid_grant', 400)
         }
+
         const fresh = createTokenRefresher(upstream(), store.accounts)
         const error = await fresh(linked, 9_999_000).catch(
             (caught: unknown) => caught
         )
+
         expect(error).toBeInstanceOf(AccountError)
         expect(String(error)).toMatch(/Reconnect/)
     })
@@ -205,14 +217,17 @@ describe('createTokenRefresher', () => {
             refreshResult = async () => {
                 throw refused(code, status)
             }
+
             const logged = vi
                 .spyOn(logger, 'error')
                 .mockImplementation(() => {})
+
             try {
                 const fresh = createTokenRefresher(upstream(), store.accounts)
                 const error = await fresh(linked, 9_999_000).catch(
                     (caught: unknown) => caught
                 )
+
                 expect(error).not.toBeInstanceOf(AccountError)
                 expect(String(error)).toMatch(/try again/i)
             } finally {
@@ -230,14 +245,17 @@ describe('createTokenRefresher', () => {
             refreshResult = async () => {
                 throw refused(code, status)
             }
+
             const logged = vi
                 .spyOn(logger, 'error')
                 .mockImplementation(() => {})
+
             try {
                 const fresh = createTokenRefresher(upstream(), store.accounts)
                 const error = await fresh(linked, 9_999_000).catch(
                     (caught: unknown) => caught
                 )
+
                 expect(error).not.toBeInstanceOf(AccountError)
                 expect(String(error)).toMatch(/sign-in app/)
             } finally {
@@ -249,14 +267,18 @@ describe('createTokenRefresher', () => {
     test('a renewal that cannot be saved asks for a reconnect, not a retry', async () => {
         refreshResult = async () => {
             store.accounts.remove(linked.connectionId, linked.id)
+
             return { accessToken: 'new', expiresAt: 1, refreshToken: 'r2' }
         }
+
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             const fresh = createTokenRefresher(upstream(), store.accounts)
             const error = await fresh(linked, 9_999_000).catch(
                 (caught: unknown) => caught
             )
+
             expect(error).toBeInstanceOf(AccountError)
             expect(String(error)).toMatch(/could not be saved/)
         } finally {
@@ -266,6 +288,7 @@ describe('createTokenRefresher', () => {
 
     test('leaves a refresh another server is running to that server', async () => {
         let finish: (tokens: UpstreamTokens) => void = () => undefined
+
         refreshResult = () =>
             new Promise(resolve => {
                 finish = resolve
@@ -275,6 +298,7 @@ describe('createTokenRefresher', () => {
         const second = createTokenRefresher(upstream(), store.accounts)
 
         const running = first(linked, 9_999_000)
+
         await Bun.sleep(0)
         await expect(second(linked, 9_999_000)).rejects.toThrow(/try again/i)
         expect(refreshCalls).toBe(1)
@@ -293,9 +317,12 @@ describe('createTokenRefresher', () => {
         refreshResult = async () => {
             throw new Error('ECONNRESET')
         }
+
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             const fresh = createTokenRefresher(upstream(), store.accounts)
+
             await expect(fresh(linked, 9_999_000)).rejects.toThrow()
             refreshResult = async () => ({
                 accessToken: 'new',
@@ -313,12 +340,15 @@ describe('createTokenRefresher', () => {
         refreshResult = async () => {
             throw new Error('ECONNRESET')
         }
+
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             const fresh = createTokenRefresher(upstream(), store.accounts)
             const error = await fresh(linked, 9_999_000).catch(
                 (caught: unknown) => caught
             )
+
             expect(error).not.toBeInstanceOf(AccountError)
             expect(String(error)).toMatch(/try again/i)
         } finally {
@@ -328,6 +358,7 @@ describe('createTokenRefresher', () => {
 
     test('refuses to refresh an account that was removed meanwhile', async () => {
         const fresh = createTokenRefresher(upstream(), store.accounts)
+
         store.accounts.remove(linked.connectionId, linked.id)
         await expect(fresh(linked, 9_999_000)).rejects.toThrow(AccountError)
         expect(refreshCalls).toBe(0)
@@ -337,11 +368,15 @@ describe('createTokenRefresher', () => {
         refreshResult = async () => {
             throw refused('bad_refresh_token', 401)
         }
+
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             const fresh = createTokenRefresher(upstream(), store.accounts)
+
             await expect(fresh(linked, 9_999_000)).rejects.toThrow()
             const line = logged.mock.calls.flat().join(' ')
+
             expect(line).toMatch(/bad_refresh_token/)
             expect(line).toMatch(/github\.com/)
             expect(line).not.toMatch(/\brefresh\b/)
@@ -353,6 +388,7 @@ describe('createTokenRefresher', () => {
     test('never refreshes a pasted token', async () => {
         const fresh = createTokenRefresher(noUpstream, store.accounts)
         const pat = account({ expiresAt: 1, source: 'pat' })
+
         expect(await fresh(pat, 10)).toBe('token')
     })
 })

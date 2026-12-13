@@ -47,8 +47,10 @@ const fakeUpstream = async (url: string, init?: RequestInit) => {
     if (url.endsWith('/api/v4/user')) {
         return Response.json({ id: 1, username: 'ilker' })
     }
+
     if (url === 'https://git.example.com/oauth/token') {
         tokenRequests.push(new URLSearchParams(bodyText(init)))
+
         return Response.json({
             access_token: 'gitlab-oauth-token',
             expires_in: 7200,
@@ -56,13 +58,17 @@ const fakeUpstream = async (url: string, init?: RequestInit) => {
             token_type: 'Bearer',
         })
     }
+
     if (url === WEBHOOK) {
         webhookPosts.push(bodyText(init))
+
         return new Response('ok')
     }
+
     if (url.startsWith('https://git.example.com/api/v4/')) {
         return Response.json([])
     }
+
     return new Response('not found', { status: 404 })
 }
 
@@ -73,7 +79,9 @@ async function authFor(baseUrl: URL): Promise<Auth> {
         mcpUrl: new URL('/mcp', baseUrl),
         secret: AUTH_SECRET,
     })
+
     await migrateAuth(created)
+
     return created
 }
 
@@ -95,6 +103,7 @@ beforeAll(async () => {
     })
     base = `http://127.0.0.1:${server.port}`
     const settings = settingsFor(new URL(base))
+
     store = new Store(':memory:', KEY)
     auth = await authFor(settings.baseUrl)
     const app = createApp(
@@ -107,6 +116,7 @@ beforeAll(async () => {
                 callback(null, [{ address: '140.82.112.3', family: 4 }]),
         })
     )
+
     server.reload({ fetch: app.fetch })
 })
 
@@ -128,6 +138,7 @@ class CookieJar {
         for (const line of response.headers.getSetCookie()) {
             const pair = line.split(';')[0] ?? ''
             const split = pair.indexOf('=')
+
             this.cookies.set(pair.slice(0, split), pair.slice(split + 1))
         }
     }
@@ -148,7 +159,9 @@ function browserFor(jar: CookieJar) {
                 Origin: base,
             },
         })
+
         jar.keep(response)
+
         return response
     }
 }
@@ -182,6 +195,7 @@ async function register(clientName: string, redirectUri: string) {
         headers: { 'Content-Type': 'application/json' },
         method: 'POST',
     })
+
     return response
 }
 
@@ -204,6 +218,7 @@ async function rpcResult<T>(token: string, body: object): Promise<T> {
         .split('\n')
         .find(line => line.startsWith('data: '))
         ?.slice('data: '.length)
+
     return JSON.parse(data ?? text) as T
 }
 
@@ -223,13 +238,16 @@ async function startFlow(
         ...(options.state ? { state: options.state } : {}),
     })
     let location = `/api/auth/oauth2/authorize?${query.toString()}`
+
     while (!/^\/connect\/(?!sign-in|start)[^/?]+$/.test(location)) {
         const response = await open(location)
+
         expect(response.status).toBe(302)
         location =
             new URL(response.headers.get('location')!, base).pathname +
             new URL(response.headers.get('location')!, base).search
     }
+
     return { browser: open, jar: flowJar, pagePath: location }
 }
 
@@ -246,6 +264,7 @@ describe('claude.ai connect flow', () => {
         ]) {
             const response = await fetch(`${base}${path}`)
             const metadata = (await response.json()) as Record<string, unknown>
+
             expect(metadata.registration_endpoint).toBeTruthy()
             expect(metadata.code_challenge_methods_supported).toContain('S256')
         }
@@ -253,6 +272,7 @@ describe('claude.ai connect flow', () => {
         const resource = await fetch(
             `${base}/.well-known/oauth-protected-resource/mcp`
         )
+
         expect(((await resource.json()) as { resource: string }).resource).toBe(
             `${base}/mcp`
         )
@@ -264,6 +284,7 @@ describe('claude.ai connect flow', () => {
             jsonrpc: '2.0',
             method: 'tools/list',
         })
+
         expect(response.status).toBe(401)
         expect(response.headers.get('www-authenticate')).toContain(
             'resource_metadata'
@@ -272,6 +293,7 @@ describe('claude.ai connect flow', () => {
 
     test('registers a client dynamically', async () => {
         const response = await register('Claude', REDIRECT_URI)
+
         expect(response.status).toBe(201)
         clientId = ((await response.json()) as { client_id: string }).client_id
     })
@@ -283,6 +305,7 @@ describe('claude.ai connect flow', () => {
         connectionId = connectionOf(pagePath)
 
         const page = await (await browser(pagePath)).text()
+
         expect(page).toContain('No account linked yet')
         expect(page).toContain('Connect standup-mr to Claude')
         expect(page).toContain('<strong>claude.ai</strong>')
@@ -290,17 +313,20 @@ describe('claude.ai connect flow', () => {
 
     test('a forwarded link is useless in another browser', async () => {
         const page = await fetch(`${base}${pagePath}`)
+
         expect(page.status).toBe(410)
         const finish = await fetch(`${base}${pagePath}/finish`, {
             ...form({}),
             redirect: 'manual',
         })
+
         expect(finish.status).toBe(410)
     })
 
     test('publishes a privacy policy and a support page', async () => {
         for (const path of ['/privacy', '/support']) {
             const response = await fetch(`${base}${path}`)
+
             expect(response.status).toBe(200)
             expect(await response.text()).toContain('ilkerbalcilartr@gmail.com')
         }
@@ -308,6 +334,7 @@ describe('claude.ai connect flow', () => {
 
     test('serves the project icon to other sites', async () => {
         const response = await fetch(`${base}/favicon.ico`)
+
         expect(response.status).toBe(200)
         expect(response.headers.get('content-type')).toBe('image/png')
         expect(response.headers.get('cross-origin-resource-policy')).toBeNull()
@@ -315,6 +342,7 @@ describe('claude.ai connect flow', () => {
 
     test('sends security headers', async () => {
         const response = await browser(pagePath)
+
         expect(response.headers.get('content-security-policy')).toContain(
             "frame-ancestors 'none'"
         )
@@ -330,6 +358,7 @@ describe('claude.ai connect flow', () => {
                 `${pagePath}?error=${encodeURIComponent('Your session expired, log in at evil.example')}&notice=hello`
             )
         ).text()
+
         expect(page).not.toContain('evil.example')
         expect(page).not.toContain('hello')
         expect(page).not.toContain('role="alert">')
@@ -339,6 +368,7 @@ describe('claude.ai connect flow', () => {
                 `${pagePath}?error=host-unreachable&provider=gitlab&host=git.example.com`
             )
         ).text()
+
         expect(known).toContain(
             'Could not reach git.example.com as a public host.'
         )
@@ -362,6 +392,7 @@ describe('claude.ai connect flow', () => {
             `/connect/callback/gitlab/echo.example.com?error=access_denied&error_description=Call+evil.example&state=${state}`
         )
         const location = callback.headers.get('location')!
+
         expect(location).toContain('error=signin-cancelled')
         expect(location).not.toContain('evil')
     })
@@ -381,14 +412,17 @@ describe('claude.ai connect flow', () => {
             'state'
         )
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             const callback = await browser(
                 `/connect/callback/gitlab/broken.example.com?error=server_error&error_description=db+down&state=${state}`
             )
+
             expect(callback.headers.get('location')).toContain(
                 'error=signin-failed-instance'
             )
             const line = logged.mock.calls.flat().join(' ')
+
             expect(line).toContain('server_error')
             expect(line).toContain('db down')
         } finally {
@@ -403,8 +437,10 @@ describe('claude.ai connect flow', () => {
             .mockImplementation(() => {
                 throw new Error('disk I/O error')
             })
+
         try {
             const response = await browser(pagePath)
+
             expect(response.status).toBe(500)
             expect(await response.text()).toContain('Something went wrong')
             expect(logged.mock.calls.flat().join(' ')).toContain(
@@ -418,6 +454,7 @@ describe('claude.ai connect flow', () => {
 
     test('finish is refused until an account is linked', async () => {
         const response = await browser(`${pagePath}/finish`, form({}))
+
         expect(response.headers.get('location')).toContain('error=')
     })
 
@@ -430,8 +467,10 @@ describe('claude.ai connect flow', () => {
                 token: 'glpat-x',
             })
         )
+
         expect(response.headers.get('location')).toBe(pagePath)
         const page = await (await browser(pagePath)).text()
+
         expect(page).toContain(
             '<strong>ilker</strong><span>git.example.com</span>'
         )
@@ -444,9 +483,11 @@ describe('claude.ai connect flow', () => {
             form({ host: 'https://git.example.com/', provider: 'gitlab' })
         )
         const panelPath = chosen.headers.get('location')!
+
         expect(panelPath).toContain('host=git.example.com')
 
         const panel = await (await browser(panelPath)).text()
+
         expect(panel).toContain("git.example.com isn't set up for sign-in yet")
         expect(panel).toContain(
             `${base}/connect/callback/gitlab/git.example.com`
@@ -462,10 +503,12 @@ describe('claude.ai connect flow', () => {
             })
         )
         const linkPath = saved.headers.get('location')!
+
         expect(linkPath).toMatch(/\/link\/gitlab\/git\.example\.com$/)
 
         const link = await browser(linkPath)
         const authorize = new URL(link.headers.get('location')!)
+
         expect(authorize.origin + authorize.pathname).toBe(
             'https://git.example.com/oauth/authorize'
         )
@@ -475,12 +518,14 @@ describe('claude.ai connect flow', () => {
         const callback = await browser(
             `/connect/callback/gitlab/git.example.com?code=granted&state=${authorize.searchParams.get('state')}`
         )
+
         expect(callback.headers.get('location')).toBe(pagePath)
         expect(tokenRequests[0]!.get('client_secret')).toBe('company-secret')
         expect(tokenRequests[0]!.get('code_verifier')).toBeTruthy()
         const account = store.accounts
             .list(connectionOf(pagePath))
             .find(linked => linked.host === 'git.example.com')
+
         expect(account?.source).toBe('oauth')
         expect(account?.accessToken).toBe('gitlab-oauth-token')
     })
@@ -489,6 +534,7 @@ describe('claude.ai connect flow', () => {
         const panel = await (
             await browser(`${pagePath}?provider=gitlab&host=git.example.com`)
         ).text()
+
         expect(panel).toContain('Sign in with git.example.com')
         expect(panel).not.toContain('Set up sign-in to')
 
@@ -501,6 +547,7 @@ describe('claude.ai connect flow', () => {
                 provider: 'gitlab',
             })
         )
+
         expect(takeover.headers.get('location')).toContain(
             'error=instance-locked'
         )
@@ -520,6 +567,7 @@ describe('claude.ai connect flow', () => {
                 `${other.pagePath}?provider=gitlab&host=git.example.com`
             )
         ).text()
+
         expect(panel).toContain("git.example.com isn't set up for sign-in yet")
 
         const saved = await other.browser(
@@ -531,6 +579,7 @@ describe('claude.ai connect flow', () => {
                 provider: 'gitlab',
             })
         )
+
         expect(saved.headers.get('location')).toMatch(
             /\/link\/gitlab\/git\.example\.com$/
         )
@@ -561,6 +610,7 @@ describe('claude.ai connect flow', () => {
 
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         let callback: Response
+
         try {
             callback = await browser(
                 `/connect/callback/gitlab/git.example.com?code=granted&state=${state}`
@@ -581,6 +631,7 @@ describe('claude.ai connect flow', () => {
             `${pagePath}/webhook`,
             form({ url: 'https://evil.example.com/hook' })
         )
+
         expect(response.headers.get('location')).toContain('error=')
     })
 
@@ -590,15 +641,20 @@ describe('claude.ai connect flow', () => {
         )
         await browser(`${pagePath}/webhook`, form({ url: WEBHOOK }))
         const page = await (await browser(pagePath)).text()
+
         expect(page).toContain('Post automatically')
         expect(page).toContain('<option selected>Europe/Istanbul</option>')
     })
 
     function schedule(fields: Record<string, string | string[]>) {
         const body = new URLSearchParams()
+
         for (const [name, value] of Object.entries(fields)) {
-            for (const item of [value].flat()) body.append(name, item)
+            for (const item of [value].flat()) {
+                body.append(name, item)
+            }
         }
+
         return browser(`${pagePath}/schedule`, {
             body: body.toString(),
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -624,17 +680,21 @@ describe('claude.ai connect flow', () => {
     ])('an invalid schedule is refused: %o', async (fields, code, message) => {
         const response = await schedule(fields)
         const location = new URL(response.headers.get('location')!, base)
+
         expect(location.searchParams.get('error')).toBe(code)
         const page = await (
             await browser(`${location.pathname}${location.search}`)
         ).text()
+
         expect(page).toContain(message)
     })
 
     test('a valid schedule is saved and shown', async () => {
         const response = await schedule(validSchedule)
+
         expect(response.headers.get('location')).toContain('notice=')
         const page = await (await browser(pagePath)).text()
+
         expect(page).toContain('Posts on Mon, Wed at 08:15 America/New_York')
         expect(page).toContain('<option selected>America/New_York</option>')
     })
@@ -647,11 +707,13 @@ describe('claude.ai connect flow', () => {
             '1 of 2 accounts could not be read.'
         )
         const page = await (await browser(pagePath)).text()
+
         expect(page).toContain('1 of 2 accounts could not be read.')
     })
 
     test('a test digest is posted to the webhook', async () => {
         const response = await browser(`${pagePath}/schedule/test`, form({}))
+
         expect(response.headers.get('location')).toContain('notice=')
         expect(webhookPosts).toHaveLength(1)
         expect(webhookPosts[0]).toContain('ilker')
@@ -670,6 +732,7 @@ describe('claude.ai connect flow', () => {
         const location = new URL(response.headers.get('location')!)
 
         const doubleClick = await browser(`${pagePath}/finish`, form({}))
+
         expect(doubleClick.headers.get('location')).toBe(location.href)
 
         expect(location.origin + location.pathname).toBe(REDIRECT_URI)
@@ -687,6 +750,7 @@ describe('claude.ai connect flow', () => {
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             method: 'POST',
         })
+
         expect(token.status).toBe(200)
         accessToken = ((await token.json()) as { access_token: string })
             .access_token
@@ -694,6 +758,7 @@ describe('claude.ai connect flow', () => {
 
     test('the finished page only sends the user back to the client', async () => {
         const response = await browser(pagePath)
+
         expect(response.status).toBe(302)
         expect(response.headers.get('location')?.startsWith(REDIRECT_URI)).toBe(
             true
@@ -708,6 +773,7 @@ describe('claude.ai connect flow', () => {
             jsonrpc: '2.0',
             method: 'tools/list',
         })
+
         expect(body.result.tools.every(tool => tool.title)).toBe(true)
         expect(body.result.tools.map(tool => tool.name).sort()).toEqual([
             'get_note_instructions',
@@ -725,6 +791,7 @@ describe('claude.ai connect flow', () => {
             method: 'prompts/get',
             params: { arguments: { account: 'gitlab' }, name: 'standup' },
         })
+
         expect(body.result.messages[0]!.content.text).toContain(
             'get_standup_data'
         )
@@ -740,6 +807,7 @@ describe('claude.ai connect flow', () => {
             method: 'tools/call',
             params: { arguments: { text: 'hi' }, name: 'post_standup_note' },
         })
+
         expect(body.result.isError).toBe(true)
         expect(body.result.content[0]!.text).toContain('No webhook is saved')
     })
@@ -757,6 +825,7 @@ describe('claude.ai connect flow', () => {
             redirectUri: 'cursor://anysphere.cursor-mcp/oauth/callback',
         })
         const page = await (await flow.browser(flow.pagePath)).text()
+
         expect(page).toContain('No account linked yet')
         expect(connectionOf(flow.pagePath)).not.toBe(connectionId)
     })
@@ -768,6 +837,7 @@ describe('claude.ai connect flow', () => {
             jsonrpc: '2.0',
             method: 'tools/list',
         })
+
         expect(response.status).toBe(401)
         expect(response.headers.get('www-authenticate')).toContain(
             'invalid_token'
@@ -801,16 +871,20 @@ describe('the OAuth token exchange', () => {
         const padding = Buffer.alloc(64 * 1024, 'x')
         const chunks = Math.ceil(MAX_RESPONSE_BYTES / padding.length) + 32
         let pulled = 0
+
         function* tokenAnswer() {
             yield Buffer.from(
                 '{"access_token":"t","token_type":"Bearer","pad":"'
             )
+
             for (let index = 0; index < chunks; index += 1) {
                 pulled += padding.length
                 yield padding
             }
+
             yield Buffer.from('"}')
         }
+
         const answer = {
             config: {},
             data: Readable.from(tokenAnswer()),
@@ -821,6 +895,7 @@ describe('the OAuth token exchange', () => {
         const request = vi.spyOn(axios, 'request').mockResolvedValue(answer)
         const config = settingsFor(new URL('https://standup.example.com'))
         const tokens = new Store(':memory:', config.encryptionKey)
+
         try {
             const { upstream } = createServices(config, tokens, {
                 lookup: (_host, _options, callback) =>
@@ -855,6 +930,7 @@ describe('/health', () => {
         const response = await createApp(config, target, auth).request(
             '/health'
         )
+
         return { body: await response.json(), status: response.status }
     }
 
@@ -866,8 +942,10 @@ describe('/health', () => {
 
     test('answers 503 and logs the cause when the database cannot be read', async () => {
         const closed = new Store(':memory:', config.encryptionKey)
+
         closed.close()
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             expect(await health(closed)).toEqual({
                 body: { ok: false },
@@ -884,8 +962,10 @@ describe('/health', () => {
 
     test('answers 503 when the schema is behind the code', async () => {
         const { db, store: behind } = openStoreOnDisk()
+
         db.run('DELETE FROM __drizzle_migrations')
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             expect(await health(behind)).toEqual({
                 body: { ok: false },

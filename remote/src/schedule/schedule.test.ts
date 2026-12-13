@@ -43,11 +43,14 @@ let clock: number
 const fakeFetch: FetchLike = async (url, init) => {
     if (url === WEBHOOK) {
         posted.push(bodyText(init))
+
         return new Response('ok')
     }
+
     if (url.endsWith('/api/v4/user')) {
         return Response.json({ id: 1, username: 'ilker' })
     }
+
     return Response.json([])
 }
 
@@ -86,10 +89,12 @@ beforeEach(() => {
 describe('nextRunAt', () => {
     test('finds the time in the chosen time zone', () => {
         const saturday = Date.parse('2026-10-17T12:00:00Z')
+
         expect(new Date(nextRunAt(WEEKDAYS_0930, saturday)).toISOString()).toBe(
             '2026-10-19T06:30:00.000Z'
         )
         const newYork = { ...WEEKDAYS_0930, timezone: 'America/New_York' }
+
         expect(new Date(nextRunAt(newYork, saturday)).toISOString()).toBe(
             '2026-10-19T13:30:00.000Z'
         )
@@ -152,6 +157,7 @@ describe('runDueSchedules', () => {
         expect(posted[0]).toContain('gitlab · git.one.com · ilker')
         expect(posted[0]).toContain('gitlab · git.two.com · ilker')
         const schedule = store.schedules.get(connectionId)!
+
         expect(schedule.lastSentAt).toBe(MONDAY_0930)
         expect(schedule.lastError).toBeNull()
         expect(schedule.nextRunAt).toBe(Date.parse('2026-10-13T06:30:00Z'))
@@ -172,6 +178,7 @@ describe('runDueSchedules', () => {
 
         expect(posted).toHaveLength(0)
         const schedule = store.schedules.get(connectionId)!
+
         expect(schedule.lastSentAt).toBeNull()
         expect(schedule.lastError).toMatch(/skipped/i)
         expect(schedule.nextRunAt).toBe(Date.parse('2026-10-13T06:30:00Z'))
@@ -181,6 +188,7 @@ describe('runDueSchedules', () => {
         linkGitLab('git.one.com')
 
         const other: SchedulerDeps = { ...deps }
+
         await Promise.all([runDueSchedules(deps), runDueSchedules(other)])
         expect(posted).toHaveLength(1)
     })
@@ -188,6 +196,7 @@ describe('runDueSchedules', () => {
     test('runs schedules due at the same time side by side', async () => {
         linkGitLab('git.one.com')
         const second = startConnection(store, 0, 'second').connectionId
+
         store.connections.setWebhook(second, { kind: 'slack', url: WEBHOOK })
         store.schedules.set(second, WEEKDAYS_0930, MONDAY_0930)
         store.accounts.add({
@@ -203,14 +212,20 @@ describe('runDueSchedules', () => {
 
         let inFlight = 0
         let most = 0
+
         deps.fetchImpl = async (url, init) => {
-            if (url !== WEBHOOK) return fakeFetch(url, init)
+            if (url !== WEBHOOK) {
+                return fakeFetch(url, init)
+            }
+
             inFlight += 1
             most = Math.max(most, inFlight)
             await new Promise(resolve => setTimeout(resolve, 20))
             inFlight -= 1
+
             return fakeFetch(url, init)
         }
+
         await runDueSchedules(deps)
 
         expect(posted).toHaveLength(2)
@@ -229,6 +244,7 @@ describe('runDueSchedules', () => {
 
         expect(posted).toHaveLength(0)
         const schedule = store.schedules.get(connectionId)!
+
         expect(schedule.lastError).toMatch(/No account is linked/)
         expect(schedule.nextRunAt).toBe(Date.parse('2026-10-13T06:30:00Z'))
     })
@@ -246,16 +262,19 @@ describe('runDueSchedules', () => {
     test('retries a webhook server error later the same day', async () => {
         linkGitLab('git.one.com')
         const tuesday = Date.parse('2026-10-13T06:30:00Z')
+
         deps.fetchImpl = async (url, init) =>
             url === WEBHOOK
                 ? new Response('busy', { status: 503 })
                 : fakeFetch(url, init)
         const warned = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+
         try {
             await runDueSchedules(deps)
         } finally {
             warned.mockRestore()
         }
+
         expect(store.schedules.get(connectionId)).toMatchObject({
             dueAt: MONDAY_0930,
             lastError: 'Webhook rejected the message: HTTP 503.',
@@ -281,11 +300,13 @@ describe('runDueSchedules', () => {
                 ? new Response('busy', { status: 503 })
                 : fakeFetch(url, init)
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             await runDueSchedules(deps)
         } finally {
             logged.mockRestore()
         }
+
         expect(store.schedules.get(connectionId)).toMatchObject({
             dueAt: null,
             nextRunAt: Date.parse('2026-10-13T06:30:00Z'),
@@ -295,6 +316,7 @@ describe('runDueSchedules', () => {
     test('reports a run that failed for good, not one that will be retried', async () => {
         linkGitLab('git.one.com')
         const captured = vi.mocked(Sentry.captureException)
+
         captured.mockClear()
         deps.fetchImpl = async (url, init) =>
             url === WEBHOOK
@@ -302,6 +324,7 @@ describe('runDueSchedules', () => {
                 : fakeFetch(url, init)
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         const warned = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+
         try {
             await runDueSchedules(deps)
             expect(captured).not.toHaveBeenCalled()
@@ -312,6 +335,7 @@ describe('runDueSchedules', () => {
             logged.mockRestore()
             warned.mockRestore()
         }
+
         expect(captured).toHaveBeenCalledOnce()
         expect(captured.mock.calls[0]?.[1]).toEqual({
             tags: { connectionId },
@@ -321,10 +345,13 @@ describe('runDueSchedules', () => {
     test('does not report a login the user has to renew', async () => {
         linkGitLab('git.one.com')
         const captured = vi.mocked(Sentry.captureException)
+
         captured.mockClear()
+
         deps.freshAccessToken = async () => {
             throw new AccountError('The login has expired. Reconnect.')
         }
+
         await runDueSchedules(deps)
         expect(captured).not.toHaveBeenCalled()
     })
@@ -360,9 +387,11 @@ describe('runDueSchedules', () => {
                 : fakeFetch(url, init)
 
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             await runDueSchedules(deps)
             const line = logged.mock.calls.flat().join(' ')
+
             expect(line).toContain(connectionId)
             expect(line).toContain('gitlab · git.bad.com · ilker')
             expect(line).toContain('git.bad.com returned 500')
@@ -376,6 +405,7 @@ describe('runDueSchedules', () => {
         expect(posted[0]).toContain('Could not read this account right now.')
         expect(posted[0]).not.toContain('500')
         const schedule = store.schedules.get(connectionId)!
+
         expect(schedule.lastError).toBeNull()
         expect(schedule.lastSentAt).toBe(MONDAY_0930)
         expect(schedule.lastWarning).toBe('1 of 2 accounts could not be read.')
@@ -405,9 +435,11 @@ describe('runDueSchedules', () => {
 
     test('records an expired login as the reason when every account has one', async () => {
         linkGitLab('git.one.com')
+
         deps.freshAccessToken = async () => {
             throw new AccountError('The login has expired. Reconnect.')
         }
+
         await runDueSchedules(deps)
         expect(store.schedules.get(connectionId)!.lastError).toMatch(/expired/)
     })
@@ -420,6 +452,7 @@ describe('runDueSchedules', () => {
             MONDAY_0930
         )
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             await runDueSchedules(deps)
             expect(logged.mock.calls.flat().join(' ')).toContain(
@@ -430,6 +463,7 @@ describe('runDueSchedules', () => {
         }
 
         const schedule = store.schedules.get(connectionId)!
+
         expect(schedule.lastError).toBeTruthy()
         expect(schedule.nextRunAt).toBeGreaterThan(MONDAY_0930)
     })
@@ -443,11 +477,16 @@ describe('runDueSchedules', () => {
                 : new Promise((_resolve, reject) => {
                       const abort = () =>
                           reject(new Error('aborted by the deadline'))
-                      if (init?.signal?.aborted) abort()
+
+                      if (init?.signal?.aborted) {
+                          abort()
+                      }
+
                       init?.signal?.addEventListener('abort', abort)
                   })
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
         const warned = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+
         try {
             await runDueSchedules(deps)
             expect(warned.mock.calls.flat().join(' ')).toContain(
@@ -474,21 +513,29 @@ describe('startScheduler', () => {
         })
         store.schedules.set(connectionId, WEEKDAYS_0930, MONDAY_0930)
         linkGitLab('git.one.com')
+
         let release = () => {}
+
         let started = () => {}
+
         const running = new Promise<void>(resolve => (started = resolve))
+
         deps.fetchImpl = async (url, init) => {
             if (url === WEBHOOK) {
                 started()
                 await new Promise<void>(resolve => (release = resolve))
             }
+
             return fakeFetch(url, init)
         }
+
         const stop = startScheduler(deps, 5)
+
         await running
 
         let stopped = false
         const stopping = stop().then(() => (stopped = true))
+
         await Bun.sleep(20)
         expect(stopped).toBe(false)
 
@@ -504,8 +551,10 @@ describe('startScheduler', () => {
             .mockImplementation(() => {
                 throw new Error('SQLITE_BUSY')
             })
+
         try {
             const stop = startScheduler(deps, 5)
+
             await Bun.sleep(30)
             await stop()
             expect(logged.mock.calls.flat().join(' ')).toContain(
@@ -524,6 +573,7 @@ describe('startScheduler', () => {
                 pending => startConnection(store, 0, pending).connectionId
             ),
         ]
+
         for (const [index, id] of ids.entries()) {
             store.connections.setWebhook(id, { kind: 'slack', url: WEBHOOK })
             store.schedules.set(id, WEEKDAYS_0930, MONDAY_0930)
@@ -538,24 +588,36 @@ describe('startScheduler', () => {
                 username: 'ilker',
             })
         }
+
         let started = () => {}
+
         const running = new Promise<void>(resolve => (started = resolve))
         const hosts = new Set<string>()
+
         deps.fetchImpl = (url, init) => {
             if (url.includes('/merge_requests')) {
                 hosts.add(new URL(url).host)
                 started()
+
                 return new Promise((_resolve, reject) => {
                     const abort = () => reject(new Error('stopped'))
-                    if (init?.signal?.aborted) abort()
+
+                    if (init?.signal?.aborted) {
+                        abort()
+                    }
+
                     init?.signal?.addEventListener('abort', abort)
                 })
             }
+
             return fakeFetch(url, init)
         }
+
         const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
         try {
             const stop = startScheduler(deps, 5)
+
             await running
             await stop()
             expect(hosts.size).toBeLessThan(ids.length)
@@ -563,8 +625,10 @@ describe('startScheduler', () => {
         } finally {
             logged.mockRestore()
         }
+
         expect(posted).toHaveLength(0)
         const due = store.schedules.listDue(clock).map(s => s.connectionId)
+
         expect(due).toHaveLength(1)
     })
 })

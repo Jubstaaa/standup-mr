@@ -4,6 +4,7 @@ import { isoDay, label, previousActiveDays } from './dates'
 
 const day = (iso: string) => {
     const [year, month, date] = iso.split('-').map(Number)
+
     return new Date(year!, month! - 1, date)
 }
 
@@ -54,6 +55,7 @@ describe('previousActiveDays', () => {
 
     it('keeps the friday when a saturday also has activity', () => {
         const active = new Set(['2026-08-28', '2026-08-29'])
+
         expect(previousActiveDays(active, monday)).toEqual([
             { date: '2026-08-28', gapDays: 3 },
             { date: '2026-08-29', gapDays: 2 },
@@ -63,11 +65,13 @@ describe('previousActiveDays', () => {
     it('anchors on the most recent active weekday, not the most recent day', () => {
         const active = new Set(['2026-08-26', '2026-08-28', '2026-08-29'])
         const days = previousActiveDays(active, monday)
+
         expect(days.map(day => day.date)).toEqual(['2026-08-28', '2026-08-29'])
     })
 
     it('reports a single day when only yesterday was active', () => {
         const tuesday = new Date(2026, 7, 25)
+
         expect(previousActiveDays(new Set(['2026-08-24']), tuesday)).toEqual([
             { date: '2026-08-24', gapDays: 1 },
         ])
@@ -75,6 +79,7 @@ describe('previousActiveDays', () => {
 
     it('includes a sunday tail after the friday anchor', () => {
         const active = new Set(['2026-08-28', '2026-08-30'])
+
         expect(previousActiveDays(active, monday).map(day => day.date)).toEqual(
             ['2026-08-28', '2026-08-30']
         )
@@ -82,6 +87,7 @@ describe('previousActiveDays', () => {
 
     it('reports every active day when no weekday was active at all', () => {
         const active = new Set(['2026-08-29', '2026-08-30'])
+
         expect(previousActiveDays(active, monday).map(day => day.date)).toEqual(
             ['2026-08-29', '2026-08-30']
         )
@@ -89,6 +95,7 @@ describe('previousActiveDays', () => {
 
     it('ignores today and anything after it', () => {
         const active = new Set(['2026-08-28', '2026-08-31', '2026-09-01'])
+
         expect(previousActiveDays(active, monday).map(day => day.date)).toEqual(
             ['2026-08-28']
         )

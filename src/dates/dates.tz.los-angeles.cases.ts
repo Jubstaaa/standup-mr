@@ -18,11 +18,13 @@ describe('GitLab times', () => {
 
     it('puts an early-morning utc event on the local previous day', async () => {
         const [event] = await gitlabAt(early).getEvents(new Date(2026, 7, 20))
+
         expect(event?.at).toBe('2026-08-27T22:00')
     })
 
     it('dates my merge requests by the local day', async () => {
         const [row] = await gitlabAt(early).getMyMrs(new Date(2026, 7, 28))
+
         expect(row?.updated).toBe('2026-08-27')
     })
 
@@ -31,6 +33,7 @@ describe('GitLab times', () => {
             { id: 1, username: 'me' },
             new Date(2026, 7, 28)
         )
+
         expect(row?.updated).toBe('2026-08-27')
     })
 })

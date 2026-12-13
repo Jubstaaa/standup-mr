@@ -19,6 +19,7 @@ const auth = createAuth({
     mcpUrl: new URL('/mcp', config.baseUrl),
     secret: config.authSecret,
 })
+
 await migrateAuth(auth)
 const services = createServices(config, store)
 const app = createApp(config, store, auth, services)
@@ -33,8 +34,12 @@ const exit = (code: number) => process.exit(code)
 const server = listen(app.fetch, config.port, exit)
 
 let stopping = false
+
 function stop() {
-    if (stopping || !server) return
+    if (stopping || !server) {
+        return
+    }
+
     stopping = true
     void shutdown({
         closeStore: () => {

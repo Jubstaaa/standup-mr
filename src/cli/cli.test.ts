@@ -29,6 +29,7 @@ function spyOutputs() {
     const stderr = vi
         .spyOn(process.stderr, 'write')
         .mockImplementation(() => true)
+
     return { stderr, stdout }
 }
 
@@ -143,6 +144,7 @@ describe('main', () => {
         expect(code).toBe(0)
         expect(fetchSpy).toHaveBeenCalledTimes(1)
         const [, init] = fetchSpy.mock.calls[0]!
+
         expect(JSON.parse(bodyText(init))).toEqual({
             text: 'hello',
         })
@@ -167,6 +169,7 @@ describe('main', () => {
         expect(code).toBe(0)
         expect(fetchSpy).toHaveBeenCalledTimes(1)
         const [, init] = fetchSpy.mock.calls[0]!
+
         expect(JSON.parse(bodyText(init))).toEqual({
             allowed_mentions: { parse: [] },
             content: 'hi',
@@ -179,12 +182,14 @@ describe('main', () => {
         const { stderr, stdout } = spyOutputs()
         const fakeFetch = (async (url: unknown) => {
             const target = String(url)
+
             if (target.includes('/api/v4/user')) {
                 return new Response(
                     JSON.stringify({ id: 1, username: 'dev' }),
                     { status: 200 }
                 )
             }
+
             return new Response('[]', { status: 200 })
         }) as typeof fetch
         const fetchSpy = vi
@@ -203,6 +208,7 @@ describe('main', () => {
         expect(code).toBe(0)
         expect(fetchSpy).toHaveBeenCalled()
         const output = String(stdout.mock.calls[0]![0])
+
         expect(output.startsWith('# ')).toBe(true)
         expect(() => {
             JSON.parse(output)
@@ -216,12 +222,15 @@ describe('main', () => {
         const urls: string[] = []
         const fakeFetch = (async (url: unknown) => {
             const target = String(url)
+
             urls.push(target)
+
             if (target.endsWith('/user')) {
                 return new Response(JSON.stringify({ id: 1, login: 'dev' }), {
                     status: 200,
                 })
             }
+
             if (target.includes('search/issues')) {
                 return new Response(
                     JSON.stringify({ items: [], total_count: 0 }),
@@ -230,8 +239,10 @@ describe('main', () => {
                     }
                 )
             }
+
             return new Response('[]', { status: 200 })
         }) as typeof fetch
+
         vi.spyOn(globalThis, 'fetch').mockImplementation(fakeFetch)
 
         const code = await main([
@@ -267,6 +278,7 @@ describe('main', () => {
         await main(['--help'])
 
         const usage = String(stdout.mock.calls[0]![0])
+
         expect(usage).toContain('--provider')
         expect(usage).toContain('GITHUB_TOKEN')
         stdout.mockRestore()
@@ -280,6 +292,7 @@ describe('main', () => {
 
         expect(code).toBe(0)
         const output = String(stdout.mock.calls[0]![0])
+
         expect(output.startsWith('---')).toBe(false)
         expect(output).not.toContain('name: standup')
         expect(output).toContain('# Standup Note')
@@ -293,12 +306,14 @@ describe('symlinked entry point', () => {
     it('prints usage and exits 0 when invoked through a symlink, like node_modules/.bin does', () => {
         const dir = mkdtempSync(join(tmpdir(), 'standup-mr-symlink-'))
         const link = join(dir, 'standup')
+
         symlinkSync(distCli, link)
 
         try {
             const output = execFileSync('node', [link, '--help'], {
                 encoding: 'utf8',
             })
+
             expect(output).toContain('standup')
         } finally {
             rmSync(dir, { force: true, recursive: true })
@@ -308,12 +323,14 @@ describe('symlinked entry point', () => {
     it('still finds the standup skill file for instructions when invoked through a symlink', () => {
         const dir = mkdtempSync(join(tmpdir(), 'standup-mr-symlink-'))
         const link = join(dir, 'standup')
+
         symlinkSync(distCli, link)
 
         try {
             const output = execFileSync('node', [link, 'instructions'], {
                 encoding: 'utf8',
             })
+
             expect(output).toContain('# Standup Note')
             expect(output).not.toContain('name: standup')
         } finally {
@@ -325,6 +342,7 @@ describe('symlinked entry point', () => {
 describe('instructions command failure', () => {
     it('fails loudly, naming the path it looked for, when the skill file is missing', () => {
         const dir = mkdtempSync(join(tmpdir(), 'standup-mr-missing-skill-'))
+
         cpSync(join(repoRoot, 'dist'), join(dir, 'dist'), {
             recursive: true,
         })
@@ -345,6 +363,7 @@ describe('instructions command failure', () => {
             )
         } catch (error) {
             const failure = error as { status?: number; stderr?: Buffer }
+
             expect(failure.status).toBe(1)
             expect(String(failure.stderr)).toContain(
                 join(dir, 'skills', 'standup', 'SKILL.md')
@@ -365,6 +384,7 @@ async function expectMcpHandshake(command: string, args: string[]) {
     child.stdout.on('data', (chunk: Buffer) => {
         buffer += chunk.toString('utf8')
         let index: number
+
         while ((index = buffer.indexOf('\n')) !== -1) {
             lines.push(buffer.slice(0, index))
             buffer = buffer.slice(index + 1)
@@ -420,6 +440,7 @@ async function expectMcpHandshake(command: string, args: string[]) {
         await waitForLines(2)
 
         const initResponse = JSON.parse(lines[0]!)
+
         expect(initResponse.result.serverInfo.name).toBe('standup-mr')
         expect(initResponse.result.serverInfo.version).toBe(
             JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'))
@@ -430,6 +451,7 @@ async function expectMcpHandshake(command: string, args: string[]) {
         const toolNames = (
             toolsResponse.result.tools as { name: string }[]
         ).map(tool => tool.name)
+
         expect(toolNames.sort()).toEqual([
             'get_note_instructions',
             'get_standup_data',
@@ -442,6 +464,7 @@ async function expectMcpHandshake(command: string, args: string[]) {
                 name: string
             }[]
         ).find(row => row.name === 'get_standup_data')!
+
         expect(Object.keys(tool.inputSchema.properties ?? {}).sort()).toEqual([
             'host',
             'lang',
@@ -458,12 +481,14 @@ async function expectMcpHandshake(command: string, args: string[]) {
 describe('mcp command', () => {
     it('speaks MCP over stdio from a source checkout with no dist/', async () => {
         const checkout = mkdtempSync(join(tmpdir(), 'standup-src-'))
+
         try {
             for (const entry of ['package.json', 'src', 'mcp', 'skills']) {
                 cpSync(join(repoRoot, entry), join(checkout, entry), {
                     recursive: true,
                 })
             }
+
             symlinkSync(
                 join(repoRoot, 'node_modules'),
                 join(checkout, 'node_modules')

@@ -13,6 +13,7 @@ describe('identifyClient', () => {
         ['Claude', 'https://claude.com/api/mcp/auth_callback?x=1'],
     ])('trusts %s redirecting to its own host', (name, redirect) => {
         const identity = identifyClient(name, redirect)
+
         expect(identity.isRecognized).toBe(true)
         expect(identity.name).toBe(name)
     })
@@ -22,6 +23,7 @@ describe('identifyClient', () => {
             'Claude',
             'https://attacker-alpha.example.com/cb'
         )
+
         expect(identity.isRecognized).toBe(false)
         expect(identity.name).toBe('An unrecognized app')
         expect(identity.redirectHost).toBe('attacker-alpha.example.com')
@@ -32,6 +34,7 @@ describe('identifyClient', () => {
             'My internal bot',
             'https://bot.example.com/cb'
         )
+
         expect(identity.isRecognized).toBe(false)
         expect(identity.name).toBe('My internal bot')
     })

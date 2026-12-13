@@ -52,6 +52,7 @@ export async function linkAccount(
         tokens.accessToken,
         deps.fetchImpl
     ).getIdentity()
+
     deps.store.accounts.add({
         connectionId: pending.connectionId,
         host,
@@ -73,9 +74,15 @@ export function withPending(
             getCookie(c, cookieName),
             deps.now()
         )
-        if (!pending) return sendExpired(c)
-        if (pending.finishedRedirect)
+
+        if (!pending) {
+            return sendExpired(c)
+        }
+
+        if (pending.finishedRedirect) {
             return c.redirect(pending.finishedRedirect)
+        }
+
         return handler(pending, c, await readForm(c))
     }
 }

@@ -86,6 +86,7 @@ describe('getBlockers', () => {
         )
 
         const [blocker] = await gh.getBlockers([pr()])
+
         expect(blocker).toMatchObject({
             job: 'quality',
             mr: 6,
@@ -126,6 +127,7 @@ describe('getBlockers', () => {
         )
 
         const [blocker] = await gh.getBlockers([pr()])
+
         expect(blocker).toMatchObject({
             job: 'circleci: build',
             stage: 'circleci-checks',
@@ -159,6 +161,7 @@ describe('getBlockers', () => {
         )
 
         const [blocker] = await gh.getBlockers([pr()])
+
         expect(blocker).toMatchObject({ job: 'unknown', mr: 6 })
         expect(blocker!.errors[0]).toMatch(
             /diagnosis unavailable: no failed job found for commit abc123/
@@ -173,6 +176,7 @@ describe('getBlockers', () => {
         )
 
         const [blocker] = await gh.getBlockers([pr()])
+
         expect(blocker!.errors[0]).toMatch(/head commit .* could not be read/)
     })
 
@@ -181,6 +185,7 @@ describe('getBlockers', () => {
         const inner = routedFetch(ACTIONS_ROUTES)
         const gh = new GitHubProvider('github.com', 't', async (url, init) => {
             urls.push(url)
+
             return await inner(url, init)
         })
 
@@ -215,6 +220,7 @@ describe('getBlockers', () => {
             pr(),
             pr({ iid: 6, project: 'acme/web' }),
         ])
+
         expect(blockers).toHaveLength(2)
     })
 
@@ -226,6 +232,7 @@ describe('getBlockers', () => {
         )
 
         const [blocker] = await gh.getBlockers([pr()])
+
         expect(blocker).toMatchObject({ job: 'quality', stage: 'release' })
         expect(blocker!.errors).toEqual([
             'The operation was canceled after the job timed out.',
@@ -261,6 +268,7 @@ describe('getBlockers', () => {
         )
 
         const [blocker] = await gh.getBlockers([pr()])
+
         expect(blocker).toMatchObject({
             job: 'quality',
             stage: 'github-actions',
@@ -283,6 +291,7 @@ describe('getBlockers', () => {
         )
 
         const [blocker] = await gh.getBlockers([pr()])
+
         expect(blocker).toMatchObject({
             errors: [],
             job: 'quality',
@@ -300,6 +309,7 @@ describe('getBlockers when the diagnosis itself fails', () => {
         )
 
         const [blocker] = await gh.getBlockers([pr()])
+
         expect(blocker).toMatchObject({
             job: 'unknown',
             mr: 6,
@@ -312,17 +322,22 @@ describe('getBlockers when the diagnosis itself fails', () => {
 
     it('keeps the diagnosis of the pull requests that did answer', async () => {
         const routes = routedFetch(ACTIONS_ROUTES)
+
         const mixed: FetchLike = async (url, init) => {
-            if (url.includes('acme/api'))
+            if (url.includes('acme/api')) {
                 return new Response('', { status: 403 })
+            }
+
             return routes(url, init)
         }
+
         const gh = new GitHubProvider('github.com', 't', mixed)
 
         const blockers = await gh.getBlockers([
             pr(),
             pr({ iid: 9, project: 'acme/api' }),
         ])
+
         expect(blockers).toHaveLength(2)
         expect(blockers.find(b => b.mr === 6)!.job).toBe('quality')
         expect(blockers.find(b => b.mr === 9)!.errors[0]).toMatch(

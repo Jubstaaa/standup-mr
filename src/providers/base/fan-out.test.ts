@@ -53,16 +53,19 @@ function trackingFetch(routes: Record<string, unknown>) {
     const inner = routedFetch(routes)
     let inFlight = 0
     let peak = 0
+
     const impl: FetchLike = async (url, init) => {
         inFlight += 1
         peak = Math.max(peak, inFlight)
         await new Promise(resolve => setTimeout(resolve, 2))
+
         try {
             return await inner(url, init)
         } finally {
             inFlight -= 1
         }
     }
+
     return { impl, peak: () => peak }
 }
 

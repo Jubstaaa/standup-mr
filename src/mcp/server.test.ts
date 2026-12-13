@@ -86,10 +86,12 @@ describe('STANDUP_TOOL_SCHEMA', () => {
 describe('runStandupTool', () => {
     it('forwards the caller options to the collector', async () => {
         let seen: Record<string, unknown> | undefined
+
         await runStandupTool(
             { host: 'gh.example.com', lang: 'tr', provider: 'github' },
             async options => {
                 seen = options as Record<string, unknown>
+
                 return await collect({ providerImpl: fakeProvider })
             }
         )
@@ -103,6 +105,7 @@ describe('runStandupTool', () => {
 
     it('never forwards a token, so a credential cannot arrive as a tool argument', async () => {
         let seen: Record<string, unknown> | undefined
+
         await runStandupTool(
             { provider: 'github', token: 'glpat-secret' } as Record<
                 string,
@@ -110,6 +113,7 @@ describe('runStandupTool', () => {
             >,
             async options => {
                 seen = options as Record<string, unknown>
+
                 return await collect({ providerImpl: fakeProvider })
             }
         )
@@ -198,6 +202,7 @@ describe('POST_TOOL_SCHEMA', () => {
         for (const kind of WEBHOOK_KINDS) {
             expect(POST_TOOL_SCHEMA.kind.safeParse(kind).success).toBe(true)
         }
+
         expect(POST_TOOL_SCHEMA.kind.safeParse('teams').success).toBe(false)
         expect(Object.keys(POST_TOOL_SCHEMA.kind.unwrap().enum).sort()).toEqual(
             [...WEBHOOK_KINDS].sort()
@@ -247,6 +252,7 @@ describe('runPostTool', () => {
 
     it('infers discord from the url when kind is omitted', async () => {
         let kind = ''
+
         await runPostTool(
             { text: 'note' },
             {
@@ -262,6 +268,7 @@ describe('runPostTool', () => {
 
     it('lets an explicit kind win over the inferred one', async () => {
         let kind = ''
+
         await runPostTool(
             { kind: 'slack', text: 'note' },
             {
@@ -356,6 +363,7 @@ describe('createServer', () => {
         const [clientTransport, serverTransport] =
             InMemoryTransport.createLinkedPair()
         const client = new Client({ name: 'test', version: '0.0.0' })
+
         await createServer().connect(serverTransport)
         await client.connect(clientTransport)
 
@@ -414,13 +422,16 @@ describe('STANDUP_TOOL_SCHEMA.host validation', () => {
     it('rejects a bad host through the MCP server before collecting', async () => {
         const [clientTransport, serverTransport] =
             InMemoryTransport.createLinkedPair()
+
         await createServer().connect(serverTransport)
         const client = new Client({ name: 't', version: '0' })
+
         await client.connect(clientTransport)
         const result = await client.callTool({
             arguments: { host: 'evil.com/steal?' },
             name: 'get_standup_data',
         })
+
         expect(result.isError).toBe(true)
         expect(JSON.stringify(result.content)).toMatch(/host/i)
         await client.close()

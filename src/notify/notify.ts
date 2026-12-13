@@ -28,6 +28,7 @@ export async function postWebhook(
     fetchImpl: FetchLike = timedFetch()
 ): Promise<void> {
     const field = (PAYLOAD_FIELD as Record<string, string | undefined>)[kind]
+
     if (!field) {
         throw new Error(
             `Unknown webhook kind "${kind}". Use one of: ${Object.keys(PAYLOAD_FIELD).join(', ')}.`
@@ -46,7 +47,9 @@ export async function postWebhook(
         redirect: 'manual',
     })
 
-    if (!response.ok) throw new WebhookError(response.status)
+    if (!response.ok) {
+        throw new WebhookError(response.status)
+    }
 }
 
 const SLACK_PATH = /^\/(services|workflows|triggers)\//
@@ -70,18 +73,26 @@ const WEBHOOK_ENDPOINTS: readonly WebhookEndpoint[] = [
 
 export function inferWebhookKind(url: string): null | WebhookKind {
     let parsed: URL
+
     try {
         parsed = new URL(url)
     } catch {
         return null
     }
-    if (parsed.protocol !== 'https:') return null
-    if (parsed.port || parsed.username || parsed.password) return null
+
+    if (parsed.protocol !== 'https:') {
+        return null
+    }
+
+    if (parsed.port || parsed.username || parsed.password) {
+        return null
+    }
 
     const endpoint = WEBHOOK_ENDPOINTS.find(
         candidate =>
             candidate.host === parsed.hostname &&
             candidate.path.test(parsed.pathname)
     )
+
     return endpoint?.kind ?? null
 }

@@ -37,7 +37,10 @@ function blockerLines(
     t: Strings,
     ref: string
 ): string[] {
-    if (report.blockers.length === 0) return []
+    if (report.blockers.length === 0) {
+        return []
+    }
+
     return [
         `## ${t.blockers}`,
         '',
@@ -53,6 +56,7 @@ function eventLine(event: ActivityEvent): string {
     const detail = event.commits
         ? `${event.commitTitle || event.branch} (${event.commits} commit)`
         : event.title || event.action
+
     return `- \`${event.project}\` ${event.action} — ${detail}`
 }
 
@@ -62,16 +66,28 @@ function headerLines(report: StandupReport, t: Strings): string[] {
 
 function mrLine(mr: MergeRequest, t: Strings, ref: string): string {
     const notes: string[] = []
-    if (mr.pipelineMissing) notes.push(t.noPipeline)
-    if (mr.unresolved) notes.push(`${mr.unresolved} ${t.unresolved}`)
+
+    if (mr.pipelineMissing) {
+        notes.push(t.noPipeline)
+    }
+
+    if (mr.unresolved) {
+        notes.push(`${mr.unresolved} ${t.unresolved}`)
+    }
+
     const suffix = notes.length > 0 ? ` — **${notes.join(', ')}**` : ''
+
     return `- \`${mr.project}\` ${ref}${mr.iid} ${mr.title}${suffix}`
 }
 
 function myMrLines(report: StandupReport, t: Strings, ref: string): string[] {
     return BUCKET_ORDER.flatMap(bucket => {
         const rows = report.myMrs.filter(mr => mr.bucket === bucket)
-        if (rows.length === 0) return []
+
+        if (rows.length === 0) {
+            return []
+        }
+
         return [
             `## ${t[bucket]} (${rows.length})`,
             '',
@@ -85,6 +101,7 @@ function previousDayLines(report: StandupReport, t: Strings): string[] {
     if (report.previousDays.length === 0) {
         return [`## ${t.previous}`, '', `_${t.nothing}_`, '']
     }
+
     return report.previousDays.flatMap(day => [
         `## ${t.previous}: ${day.label}`,
         '',
@@ -95,7 +112,11 @@ function previousDayLines(report: StandupReport, t: Strings): string[] {
 
 function reviewLines(report: StandupReport, t: Strings, ref: string): string[] {
     const pending = report.reviews.filter(r => !r.approvedByMe)
-    if (pending.length === 0) return []
+
+    if (pending.length === 0) {
+        return []
+    }
+
     return [
         `## ${t.reviews} (${report.reviewPendingCount} ${t.pending})`,
         '',
@@ -108,6 +129,9 @@ function reviewLines(report: StandupReport, t: Strings, ref: string): string[] {
 }
 
 function todayLines(report: StandupReport, t: Strings): string[] {
-    if (report.todayEvents.length === 0) return []
+    if (report.todayEvents.length === 0) {
+        return []
+    }
+
     return [`## ${t.today}`, '', ...report.todayEvents.map(eventLine), '']
 }

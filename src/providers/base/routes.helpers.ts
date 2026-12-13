@@ -13,22 +13,31 @@ export function routedFetch(routes: Record<string, unknown>): FetchLike {
 
 function matches(url: string, needle: string): boolean {
     const { pathname, search } = new URL(url)
-    if (needle.includes('=')) return search.includes(needle)
+
+    if (needle.includes('=')) {
+        return search.includes(needle)
+    }
+
     return pathname === needle || pathname.endsWith(needle)
 }
 
 function respond(routes: Record<string, unknown>, url: string): Response {
     for (const [needle, payload] of Object.entries(routes)) {
-        if (!matches(url, needle)) continue
+        if (!matches(url, needle)) {
+            continue
+        }
+
         if (payload === REDIRECT) {
             return new Response(null, {
                 headers: { location: BLOB_LOG_URL },
                 status: 302,
             })
         }
+
         return typeof payload === 'string'
             ? new Response(payload, { status: 200 })
             : Response.json(payload)
     }
+
     return Response.json([])
 }

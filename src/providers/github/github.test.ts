@@ -9,13 +9,16 @@ function recordingFetch(pages: unknown[]): FetchLike & { calls: string[] } {
     const impl = vi.fn(async (url: string, init?: RequestInit) => {
         calls.push(url)
         const headers = new Headers(init?.headers)
+
         expect(headers.get('authorization')).toMatch(/^(bearer|token) tok$/i)
         expect(headers.get('accept')).toBe('application/vnd.github+json')
         expect(headers.get('x-github-api-version')).toBe('2022-11-28')
+
         return Response.json(
             pages[Math.min(calls.length - 1, pages.length - 1)]
         )
     })
+
     return Object.assign(impl as unknown as FetchLike, { calls })
 }
 
@@ -80,12 +83,14 @@ describe('GitHubProvider transport', () => {
             redirect: RequestInit['redirect']
             url: string
         }[] = []
+
         const fetchImpl: FetchLike = async (url, init) => {
             calls.push({
                 auth: new Headers(init?.headers).get('authorization'),
                 redirect: init?.redirect,
                 url,
             })
+
             if (url.includes('/logs')) {
                 return new Response(null, {
                     headers: {
@@ -94,13 +99,16 @@ describe('GitHubProvider transport', () => {
                     status: 302,
                 })
             }
+
             return new Response(
                 '2026-08-28T09:00:00.0000000Z npm ERR! code E404\n'
             )
         }
+
         const gh = new GitHubProvider('github.com', 'tok', fetchImpl)
 
         const log = await gh.getLogText('acme/web', 9)
+
         expect(log).toContain('npm ERR!')
         expect(calls[0]!.url).toBe(
             'https://api.github.com/repos/acme/web/actions/jobs/9/logs'
@@ -140,6 +148,7 @@ describe('getIdentity', () => {
             'tok',
             recordingFetch([{ id: 285, login: 'dev', name: 'Dev' }])
         )
+
         await expect(gh.getIdentity()).resolves.toEqual({
             id: 285,
             username: 'dev',
@@ -159,6 +168,7 @@ describe('getIdentity', () => {
         const gh = new GitHubProvider('git.acme.com', 'tok', async () => {
             throw new Error('offline')
         })
+
         await expect(gh.getIdentity()).rejects.toThrow(/git\.acme\.com/)
     })
 })
@@ -166,11 +176,17 @@ describe('getIdentity', () => {
 describe('GitHubProvider transient failures', () => {
     it('retries a 503 and returns the payload from the attempt that lands', async () => {
         let calls = 0
+
         const flaky: FetchLike = async () => {
             calls += 1
-            if (calls === 1) return new Response('', { status: 503 })
+
+            if (calls === 1) {
+                return new Response('', { status: 503 })
+            }
+
             return Response.json({ id: 7, login: 'dev' })
         }
+
         const gh = new GitHubProvider('github.com', 'tok', flaky)
 
         await expect(gh.getIdentity()).resolves.toEqual({
@@ -182,10 +198,13 @@ describe('GitHubProvider transient failures', () => {
 
     it('still throws once the host stays down, so a bad run is never silent', async () => {
         let calls = 0
+
         const down: FetchLike = async () => {
             calls += 1
+
             return new Response('', { status: 503 })
         }
+
         const gh = new GitHubProvider('github.com', 'tok', down)
 
         await expect(gh.getIdentity()).rejects.toThrow(/503/)
@@ -194,10 +213,13 @@ describe('GitHubProvider transient failures', () => {
 
     it('does not retry a 401, so an invalid token fails on the first call', async () => {
         let calls = 0
+
         const rejected: FetchLike = async () => {
             calls += 1
+
             return new Response('', { status: 401 })
         }
+
         const gh = new GitHubProvider('github.com', 'tok', rejected)
 
         await expect(gh.getIdentity()).rejects.toThrow(/token/i)

@@ -128,6 +128,7 @@ const REPORT = {
 describe('toMarkdown', () => {
     it("renders the top header with today's label and the user", () => {
         const out = toMarkdown(REPORT)
+
         expect(out).toContain('# Monday, 31 August — dev')
     })
 
@@ -141,6 +142,7 @@ describe('toMarkdown', () => {
 
     it('shows the pending review count, not the raw total', () => {
         const out = toMarkdown(REPORT)
+
         expect(out).toContain('1 pending')
         expect(out).toContain('feat: balance inquiry')
         expect(out).not.toContain('feat: refund limits')
@@ -218,12 +220,14 @@ describe('toMarkdown for github', () => {
 
     it('uses the hash prefix for pull requests', () => {
         const out = toMarkdown(GITHUB_REPORT)
+
         expect(out).toContain('#49')
         expect(out).not.toContain('!49')
     })
 
     it('uses the hash prefix for reviews and blockers too', () => {
         const out = toMarkdown(GITHUB_REPORT)
+
         expect(out).toContain('#54')
         expect(out).toContain('#6')
     })
@@ -238,6 +242,7 @@ describe('toMarkdown for github', () => {
 
     it('keeps the bang prefix and the unresolved wording for gitlab', () => {
         const out = toMarkdown(REPORT)
+
         expect(out).toContain('!49')
         expect(out).toContain('unresolved comment')
     })
@@ -246,6 +251,7 @@ describe('toMarkdown for github', () => {
 describe('toMarkdown across a weekend', () => {
     it('gives every active day its own section', () => {
         const out = toMarkdown(REPORT)
+
         expect(out).toContain('Friday, 28 August')
         expect(out).toContain('Saturday, 29 August')
     })
@@ -254,6 +260,7 @@ describe('toMarkdown across a weekend', () => {
         const out = toMarkdown(REPORT)
         const friday = out.indexOf('Friday, 28 August')
         const saturday = out.indexOf('Saturday, 29 August')
+
         expect(out.indexOf('fix(filter): send both dates')).toBeGreaterThan(
             friday
         )

@@ -8,6 +8,7 @@ async function messagesFor(query: Record<string, string>) {
     const response = await app.request(
         `/?${new URLSearchParams(query).toString()}`
     )
+
     return (await response.json()) as { error?: string; notice?: string }
 }
 

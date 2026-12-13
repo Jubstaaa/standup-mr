@@ -65,6 +65,7 @@ export function parseLoggedInHosts(statusOutput: string): string[] {
     const hosts = [...statusOutput.matchAll(/Logged in to (\S+)/g)].flatMap(
         match => (match[1] ? [match[1]] : [])
     )
+
     return [...new Set(hosts)].sort()
 }
 
@@ -74,18 +75,28 @@ export function resolveHost(
     hostList?: string[],
     labels: ProviderLabels = GITLAB_LABELS
 ): string {
-    if (cliHost) return cliHost
-    if (envHost) return envHost
+    if (cliHost) {
+        return cliHost
+    }
+
+    if (envHost) {
+        return envHost
+    }
 
     const hosts = hostList ?? []
     const [only] = hosts
-    if (hosts.length === 1 && only) return only
+
+    if (hosts.length === 1 && only) {
+        return only
+    }
+
     if (hosts.length === 0) {
         throw new ConfigError(
             `No ${labels.name} host configured. Pass --host, set ${labels.envHost}, ` +
                 `or log in with \`${labels.cli} auth login\`.`
         )
     }
+
     throw new ConfigError(
         `Multiple ${labels.name} hosts found (${[...hosts].sort().join(', ')}). ` +
             `Pick one with --host or ${labels.envHost}.`
@@ -99,13 +110,22 @@ export function resolveToken(
     lookup?: (host: string) => string,
     ...[labels = GITLAB_LABELS, envHost]: ResolveTokenRest
 ): string {
-    if (cliToken) return cliToken
+    if (cliToken) {
+        return cliToken
+    }
 
-    if (envToken && (envHost === undefined || host === envHost)) return envToken
+    if (envToken && (envHost === undefined || host === envHost)) {
+        return envToken
+    }
+
     if (lookup) {
         const token = lookup(host)
-        if (token) return token
+
+        if (token) {
+            return token
+        }
     }
+
     throw new ConfigError(
         `No token for ${host}. Pass --token, set ${labels.envToken}, ` +
             `or run \`${labels.login(host)}\`.`
@@ -120,12 +140,16 @@ function cliCapture(cli: string, args: string[]): string {
             timeout: CLI_TIMEOUT_MS,
         }).trim()
     } catch (error) {
-        if (meansNoToken(error)) return ''
+        if (meansNoToken(error)) {
+            return ''
+        }
+
         const { code, signal } = error as ExecFailure
         const reason =
             code === 'ETIMEDOUT'
                 ? `timed out after ${CLI_TIMEOUT_MS / 1000}s`
                 : `was stopped by ${signal ?? code ?? 'an unknown error'}`
+
         throw new ConfigError(
             `\`${cli} ${args.join(' ')}\` ${reason}. Run it yourself to see ` +
                 'what is wrong, or pass the token directly.'
@@ -142,12 +166,17 @@ function cliStatus(cli: string): string {
         })
     } catch (error) {
         const result = error as { stderr?: string; stdout?: string }
+
         return `${result.stdout ?? ''}${result.stderr ?? ''}`
     }
 }
 
 function meansNoToken(error: unknown): boolean {
     const failure = error as ExecFailure
-    if (failure.code === 'ENOENT') return true
+
+    if (failure.code === 'ENOENT') {
+        return true
+    }
+
     return typeof failure.status === 'number' && failure.status !== 0
 }
