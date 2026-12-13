@@ -8,13 +8,11 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import type { Lookup } from './ssrf'
 
 import {
-    blockedSet,
+    createGuard,
     createGuardedFetch,
-    createGuardedLookup,
     createHostCheck,
     guardedRequestConfig,
     HostError,
-    isPublicAddress,
     normalizeHost,
     redirectGuard,
     toFetchResponse,
@@ -55,12 +53,13 @@ describe('normalizeHost', () => {
     })
 })
 
-describe('isPublicAddress', () => {
-    test('accepts public unicast', () => {
-        expect(isPublicAddress('140.82.112.3')).toBe(true)
-        expect(isPublicAddress('2606:4700::6810:84e5')).toBe(true)
-    })
+const GUARD_MESSAGE = /is not allowed/
 
+function guardedFetchResolvingTo(...addresses: string[]) {
+    return createGuardedFetch(createGuard([], resolvesTo(...addresses)))
+}
+
+describe('createGuardedFetch', () => {
     test.each([
         '127.0.0.1',
         '10.1.2.3',
@@ -82,58 +81,70 @@ describe('isPublicAddress', () => {
         '4000::1',
         'fec0::1',
         'ff02::1',
-        'not-an-ip',
-    ])('refuses %s', address => {
-        expect(isPublicAddress(address)).toBe(false)
-    })
-
-    test('refuses configured addresses such as the droplet itself', () => {
-        expect(
-            isPublicAddress('178.128.204.198', blockedSet(['178.128.204.198']))
-        ).toBe(false)
-    })
-})
-
-describe('createGuardedLookup', () => {
-    test('passes public answers through in both lookup shapes', async () => {
-        const lookup = createGuardedLookup(
-            new Set(),
-            resolvesTo('140.82.112.3')
-        )
-        const single = await new Promise(resolve =>
-            lookup('github.com', {}, (_error, address) => resolve(address))
-        )
-
-        expect(single).toBe('140.82.112.3')
-        const all = await new Promise(resolve =>
-            lookup('github.com', { all: true }, (_error, address) =>
-                resolve(address)
-            )
-        )
-
-        expect(all).toEqual([{ address: '140.82.112.3', family: 4 }])
+    ])('never connects when the host resolves to %s', async address => {
+        await expect(
+            guardedFetchResolvingTo(address)('https://rebind.example.com/')
+        ).rejects.toThrow(GUARD_MESSAGE)
     })
 
     test('fails when any answer is private', async () => {
-        const lookup = createGuardedLookup(
-            new Set(),
-            resolvesTo('140.82.112.3', '10.0.0.1')
-        )
-        const error = await new Promise(resolve =>
-            lookup('mixed.example.com', {}, failure => resolve(failure))
+        await expect(
+            guardedFetchResolvingTo(
+                '140.82.112.3',
+                '10.0.0.1'
+            )('https://mixed.example.com/')
+        ).rejects.toThrow(GUARD_MESSAGE)
+    })
+
+    test('refuses configured addresses such as the droplet itself', async () => {
+        const guardedFetch = createGuardedFetch(
+            createGuard(['178.128.204.198'], resolvesTo('178.128.204.198'))
         )
 
-        expect(error).toBeInstanceOf(HostError)
+        await expect(
+            guardedFetch('https://droplet.example.com/')
+        ).rejects.toThrow(/denyIPAddressList/)
+    })
+
+    test.each([
+        'https://127.0.0.1/api/v4/user',
+        'https://[::1]/api/v4/user',
+        'https://169.254.169.254/latest',
+    ])('refuses the literal %s without a lookup', async url => {
+        const guardedFetch = createGuardedFetch(
+            createGuard([], () => {
+                throw new Error('lookup should not run')
+            })
+        )
+
+        await expect(guardedFetch(url)).rejects.toThrow(GUARD_MESSAGE)
+    })
+
+    test.each([
+        'https://git.example.com:8080/api/v4/user',
+        'http://git.example.com/api/v4/user',
+    ])('refuses %s before dialling', async url => {
+        const guardedFetch = createGuardedFetch(
+            createGuard([], () => {
+                throw new Error('lookup should not run')
+            })
+        )
+
+        await expect(guardedFetch(url)).rejects.toThrow(HostError)
     })
 })
 
 describe('createHostCheck', () => {
     test('refuses a private host and an unresolvable one alike', async () => {
         const privateCheck = createHostCheck(
-            createGuardedLookup(new Set(), resolvesTo('127.0.0.1'))
+            guardedFetchResolvingTo('127.0.0.1')
         )
-        const missing = createHostCheck((_host, _options, callback) =>
-            callback(new Error('ENOTFOUND'), [])
+        const missing = createHostCheck(
+            createGuardedFetch(
+                createGuard([], (_host, _options, callback) =>
+                    callback(new Error('ENOTFOUND'), [])
+                )
+            )
         )
         const refusals = await Promise.all([
             privateCheck('a.example.com').catch((error: unknown) => error),
@@ -164,34 +175,6 @@ describe('createHostCheck', () => {
         expect(codeOf('https://u:p@git.example.com')).toBe('host-credentials')
         expect(codeOf('git.example.com:22')).toBe('host-port')
         expect(codeOf('https://')).toBe('host-invalid')
-    })
-})
-
-describe('createGuardedFetch', () => {
-    test('never connects when the host resolves privately', async () => {
-        const guardedFetch = createGuardedFetch(
-            createGuardedLookup(new Set(), resolvesTo('127.0.0.1'))
-        )
-
-        await expect(
-            guardedFetch('https://rebind.example.com/api/v4/user')
-        ).rejects.toThrow(/private or reserved/)
-    })
-
-    test.each([
-        'https://127.0.0.1/api/v4/user',
-        'https://[::1]/api/v4/user',
-        'https://169.254.169.254/latest',
-        'https://git.example.com:8080/api/v4/user',
-        'http://git.example.com/api/v4/user',
-    ])('refuses %s before dialling', async url => {
-        const guardedFetch = createGuardedFetch(
-            createGuardedLookup(new Set(), () => {
-                throw new Error('lookup should not run')
-            })
-        )
-
-        await expect(guardedFetch(url)).rejects.toThrow(HostError)
     })
 })
 
@@ -274,13 +257,14 @@ describe('guardedRequestConfig and toFetchResponse', () => {
         const config = guardedRequestConfig(
             'https://git.example.com/',
             options.init,
-            resolvesTo('140.82.112.3'),
-            new Set(),
+            createGuard([], resolvesTo('140.82.112.3')),
             options.deadlineMs
         )
         const unguarded = { ...config }
 
         delete unguarded.beforeRedirect
+        delete unguarded.httpAgent
+        delete unguarded.httpsAgent
         delete unguarded.lookup
         const response: AxiosResponse<Readable> = await axios.request({
             ...unguarded,
@@ -426,10 +410,12 @@ describe('guardedRequestConfig and toFetchResponse', () => {
 describe('createGuardedFetch signal', () => {
     test('never dials when the signal is already aborted', async () => {
         let looked = false
-        const guardedFetch = createGuardedFetch((_host, _options, callback) => {
-            looked = true
-            callback(null, [{ address: '140.82.112.3', family: 4 }])
-        })
+        const guardedFetch = createGuardedFetch(
+            createGuard([], (_host, _options, callback) => {
+                looked = true
+                callback(null, [{ address: '140.82.112.3', family: 4 }])
+            })
+        )
 
         await expect(
             guardedFetch('https://git.example.com/', {
@@ -441,26 +427,17 @@ describe('createGuardedFetch signal', () => {
 })
 
 describe('redirectGuard', () => {
-    const guard = redirectGuard(blockedSet(['8.8.4.4']))
-    const hop = (hostname: string, port = '', protocol = 'https:') => ({
-        hostname,
-        port,
-        protocol,
-    })
+    const hop = (port = '', protocol = 'https:') => ({ port, protocol })
 
-    test('lets a public https hop through', () => {
-        expect(() => guard(hop('gitlab.example.com'))).not.toThrow()
-        expect(() => guard(hop('140.82.112.3', '443'))).not.toThrow()
+    test('lets an https hop on the default port through', () => {
+        expect(() => redirectGuard(hop())).not.toThrow()
+        expect(() => redirectGuard(hop('443'))).not.toThrow()
     })
 
     test.each([
-        ['plain http', hop('gitlab.example.com', '', 'http:')],
-        ['a custom port', hop('gitlab.example.com', '8443')],
-        ['loopback', hop('127.0.0.1')],
-        ['cloud metadata', hop('169.254.169.254')],
-        ['bracketed IPv6 loopback', hop('[::1]')],
-        ['a blocked public address', hop('8.8.4.4')],
+        ['plain http', hop('', 'http:')],
+        ['a custom port', hop('8443')],
     ])('refuses %s', (_name, target) => {
-        expect(() => guard(target)).toThrow(HostError)
+        expect(() => redirectGuard(target)).toThrow(HostError)
     })
 })

@@ -30,12 +30,7 @@ import { renderLandingPage } from '../connect/connect-page'
 import { errorMessage } from '../errors/errors'
 import { logger } from '../logger/logger'
 import { renderPrivacyPage, renderSupportPage } from '../pages/pages'
-import {
-    blockedSet,
-    createGuardedFetch,
-    createGuardedLookup,
-    createHostCheck,
-} from '../ssrf/ssrf'
+import { createGuard, createGuardedFetch, createHostCheck } from '../ssrf/ssrf'
 import { MAX_RESPONSE_BYTES } from '../ssrf/ssrf.constants'
 import { createRemoteServer } from '../tools/tools'
 import { createUpstream } from '../upstream/upstream'
@@ -125,16 +120,15 @@ export function createServices(
     store: Store,
     options: AppOptions = {}
 ): Services {
-    const blocked = blockedSet(config.blockedAddresses)
-    const lookup = createGuardedLookup(blocked, options.lookup)
-    const fetchImpl = options.fetchImpl ?? createGuardedFetch(lookup, blocked)
+    const guard = createGuard(config.blockedAddresses, options.lookup)
+    const fetchImpl = options.fetchImpl ?? createGuardedFetch(guard)
 
     const upstream = createUpstream({
         baseUrl: config.baseUrl,
         config,
         fetchImpl:
             options.fetchImpl ??
-            createGuardedFetch(lookup, blocked, {
+            createGuardedFetch(guard, {
                 maxResponseBytes: MAX_RESPONSE_BYTES,
             }),
         instances: store.instances,
@@ -143,7 +137,7 @@ export function createServices(
     return {
         fetchImpl,
         freshAccessToken: createTokenRefresher(upstream, store.accounts),
-        hostCheck: createHostCheck(lookup),
+        hostCheck: createHostCheck(fetchImpl),
         now: options.now ?? Date.now,
         upstream,
     }

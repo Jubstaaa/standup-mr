@@ -5,17 +5,15 @@ import type { AddressInfo } from 'node:net'
 
 import axios from 'axios'
 import { createServer } from 'node:http'
+import {
+    RequestFilteringHttpAgent,
+    RequestFilteringHttpsAgent,
+} from 'request-filtering-agent'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
-import type { Lookup } from './ssrf'
+import type { Guard, Lookup } from './ssrf'
 
-import {
-    blockedSet,
-    createGuardedFetch,
-    createGuardedLookup,
-    createHostCheck,
-    guardedRequestConfig,
-} from './ssrf'
+import { createGuard, createGuardedFetch, guardedRequestConfig } from './ssrf'
 import { MAX_REDIRECTS } from './ssrf.constants'
 
 interface Probe {
@@ -26,8 +24,7 @@ interface Probe {
     reset: () => void
 }
 
-const NO_BLOCKED = blockedSet([])
-const GUARD_MESSAGE = /private or reserved address/
+const GUARD_MESSAGE = /is not allowed/
 
 function countingLookup(resolve: (call: number) => string) {
     let calls = 0
@@ -80,13 +77,23 @@ async function listen(handler: RequestListener): Promise<Probe> {
     }
 }
 
+function loopbackGuard(lookup: Lookup): Guard {
+    const options = { allowIPAddressList: ['127.0.0.1'] }
+
+    return {
+        httpAgent: new RequestFilteringHttpAgent(options),
+        httpsAgent: new RequestFilteringHttpsAgent(options),
+        lookup,
+    }
+}
+
 function request(
     url: string,
-    lookup: Lookup,
+    guard: Guard,
     overrides: Partial<AxiosRequestConfig> = {}
 ) {
     return axios.request({
-        ...guardedRequestConfig(url, undefined, lookup, NO_BLOCKED),
+        ...guardedRequestConfig(url, undefined, guard),
         ...overrides,
     })
 }
@@ -120,10 +127,9 @@ describe('the SSRF guard hooks in the real runtime', () => {
     describe('guarded lookup', () => {
         test('rejects a hostname that really resolves to loopback and never connects', async () => {
             target.reset()
-            const lookup = createGuardedLookup(NO_BLOCKED)
 
             await expect(
-                request(`http://localhost:${target.port}/`, lookup)
+                request(`http://localhost:${target.port}/`, createGuard())
             ).rejects.toThrow(GUARD_MESSAGE)
             expect(target.connections()).toBe(0)
         })
@@ -132,13 +138,13 @@ describe('the SSRF guard hooks in the real runtime', () => {
             'rejects a hostname resolving to %s and never connects',
             async address => {
                 target.reset()
-                const lookup = createGuardedLookup(
-                    NO_BLOCKED,
+                const guard = createGuard(
+                    [],
                     countingLookup(() => address).lookup
                 )
 
                 await expect(
-                    request(`http://rebind.test:${target.port}/`, lookup)
+                    request(`http://rebind.test:${target.port}/`, guard)
                 ).rejects.toThrow(GUARD_MESSAGE)
                 expect(target.connections()).toBe(0)
             }
@@ -154,30 +160,30 @@ describe('the SSRF guard hooks in the real runtime', () => {
                 ])
             }
 
-            const lookup = createGuardedLookup(NO_BLOCKED, mixed)
-
             await expect(
-                request(`http://mixed.test:${target.port}/`, lookup)
+                request(
+                    `http://mixed.test:${target.port}/`,
+                    createGuard([], mixed)
+                )
             ).rejects.toThrow(GUARD_MESSAGE)
             expect(target.connections()).toBe(0)
         })
 
-        test('rejects an address in the blocked set even when it is public', async () => {
-            target.reset()
-            const lookup = createGuardedLookup(
-                blockedSet(['127.0.0.1']),
-                countingLookup(() => '127.0.0.1').lookup
-            )
+        test('rejects an address in the blocked list even when it is public', async () => {
+            const counting = countingLookup(() => '8.8.8.8')
 
             await expect(
-                request(`http://blocked.test:${target.port}/`, lookup)
-            ).rejects.toThrow(GUARD_MESSAGE)
-            expect(target.connections()).toBe(0)
+                request(
+                    'http://blocked.test/',
+                    createGuard(['8.8.8.8'], counting.lookup)
+                )
+            ).rejects.toThrow(/denyIPAddressList/)
+            expect(counting.calls()).toBeGreaterThan(0)
         })
 
         test('literal private addresses are refused before any socket is opened', async () => {
             target.reset()
-            const fetchImpl = createGuardedFetch(createGuardedLookup())
+            const fetchImpl = createGuardedFetch(createGuard())
 
             await expect(
                 fetchImpl(`https://127.0.0.1/`, undefined)
@@ -190,9 +196,7 @@ describe('the SSRF guard hooks in the real runtime', () => {
 
         test('the production fetch rejects a loopback hostname with the guard error', async () => {
             const { calls, lookup } = countingLookup(() => '127.0.0.1')
-            const fetchImpl = createGuardedFetch(
-                createGuardedLookup(NO_BLOCKED, lookup)
-            )
+            const fetchImpl = createGuardedFetch(createGuard([], lookup))
 
             await expect(
                 fetchImpl('https://internal.test/', undefined)
@@ -202,37 +206,35 @@ describe('the SSRF guard hooks in the real runtime', () => {
     })
 
     describe('lookup pinning', () => {
-        test('a host check that saw a public answer does not vouch for a later loopback answer', async () => {
+        test('an answer that was allowed once does not vouch for a later private answer', async () => {
             target.reset()
             const flipping = countingLookup(call =>
-                call === 1 ? '8.8.8.8' : '127.0.0.1'
+                call === 1 ? '127.0.0.1' : '10.0.0.5'
             )
-            const lookup = createGuardedLookup(NO_BLOCKED, flipping.lookup)
+            const guard = loopbackGuard(flipping.lookup)
 
-            await createHostCheck(lookup)('pin.test')
-            expect(flipping.calls()).toBe(1)
+            await request(`http://pin.test:${target.port}/`, guard)
+            expect(target.connections()).toBe(1)
 
             await expect(
-                request(`http://pin.test:${target.port}/`, lookup)
+                request(`http://pin.test:${target.port}/`, guard)
             ).rejects.toThrow(GUARD_MESSAGE)
             expect(flipping.calls()).toBe(2)
-            expect(target.connections()).toBe(0)
+            expect(target.connections()).toBe(1)
         })
     })
 
     describe('redirects', () => {
-        const toLoopback = countingLookup(() => '127.0.0.1').lookup
+        const toLoopback = loopbackGuard(
+            countingLookup(() => '127.0.0.1').lookup
+        )
 
         test.each([
-            [
-                'a private literal',
-                () => 'https://127.0.0.1/',
-                /private or reserved/,
-            ],
+            ['a private literal', () => 'https://10.0.0.1/', GUARD_MESSAGE],
             [
                 'a link-local literal',
                 () => 'https://169.254.169.254/',
-                /private or reserved/,
+                GUARD_MESSAGE,
             ],
             [
                 'a plain http target',
@@ -244,23 +246,17 @@ describe('the SSRF guard hooks in the real runtime', () => {
                 () => `https://127.0.0.1:${target.port}/`,
                 /default https port/,
             ],
-        ])(
-            'beforeRedirect stops a hop to %s',
-            async (_name, location, message) => {
-                target.reset()
-                redirector.reset()
-                redirectTo = location()
+        ])('stops a hop to %s', async (_name, location, message) => {
+            target.reset()
+            redirector.reset()
+            redirectTo = location()
 
-                await expect(
-                    request(
-                        `http://allowed.test:${redirector.port}/`,
-                        toLoopback
-                    )
-                ).rejects.toThrow(message)
-                expect(redirector.requests()).toBe(1)
-                expect(target.connections()).toBe(0)
-            }
-        )
+            await expect(
+                request(`http://allowed.test:${redirector.port}/`, toLoopback)
+            ).rejects.toThrow(message)
+            expect(redirector.requests()).toBe(1)
+            expect(target.connections()).toBe(0)
+        })
 
         test('refuses a redirect to a non-https scheme', async () => {
             target.reset()
@@ -291,7 +287,7 @@ describe('the SSRF guard hooks in the real runtime', () => {
 
             const response = await request(
                 `http://selfcheck.test:${target.port}/`,
-                counting.lookup,
+                loopbackGuard(counting.lookup),
                 { responseType: 'text' }
             )
 
@@ -300,13 +296,15 @@ describe('the SSRF guard hooks in the real runtime', () => {
             expect(target.connections()).toBe(1)
         })
 
-        test('the guarded lookup is invoked by the runtime and decides the outcome', async () => {
+        test('the guard is invoked by the runtime and decides the outcome', async () => {
             target.reset()
             const counting = countingLookup(() => '127.0.0.1')
-            const lookup = createGuardedLookup(NO_BLOCKED, counting.lookup)
 
             await expect(
-                request(`http://guarded-selfcheck.test:${target.port}/`, lookup)
+                request(
+                    `http://guarded-selfcheck.test:${target.port}/`,
+                    createGuard([], counting.lookup)
+                )
             ).rejects.toThrow(GUARD_MESSAGE)
 
             expect(counting.calls()).toBeGreaterThan(0)

@@ -4,9 +4,12 @@ import type { LookupAddress, LookupOptions } from 'node:dns'
 import type { Readable } from 'node:stream'
 
 import axios from 'axios'
-import ipaddr from 'ipaddr.js'
-import { lookup as dnsLookup } from 'node:dns'
+import { isIP } from 'node:net'
 import pLimit from 'p-limit'
+import {
+    RequestFilteringHttpAgent,
+    RequestFilteringHttpsAgent,
+} from 'request-filtering-agent'
 
 import type { BodyLimits } from './streamed-body'
 
@@ -20,7 +23,11 @@ import {
 } from './ssrf.constants'
 import { streamedBody } from './streamed-body'
 
-const IPV6_GLOBAL_UNICAST = ipaddr.IPv6.parseCIDR('2000::/3')
+export interface Guard {
+    httpAgent: RequestFilteringHttpAgent
+    httpsAgent: RequestFilteringHttpsAgent
+    lookup?: Lookup | undefined
+}
 
 export type HostCheck = ReturnType<typeof createHostCheck>
 
@@ -52,100 +59,51 @@ export class HostError extends Error {
     }
 }
 
-export function blockedSet(addresses: string[]): ReadonlySet<string> {
-    return new Set(
-        addresses
-            .filter(address => ipaddr.isValid(address))
-            .map(address => ipaddr.process(address).toString())
-    )
-}
+export function createGuard(blocked: string[] = [], lookup?: Lookup): Guard {
+    const options = { denyIPAddressList: blocked.map(asCidr) }
 
-export function createGuardedLookup(
-    blocked: ReadonlySet<string> = new Set(),
-    lookup: Lookup = dnsLookup
-): Lookup {
-    return (hostname, options, callback) => {
-        lookup(hostname, { ...options, all: true }, (error, result) => {
-            if (error) {
-                callback(error, [])
-
-                return
-            }
-
-            const addresses = result as LookupAddress[]
-
-            if (
-                addresses.length === 0 ||
-                addresses.some(
-                    entry => !isPublicAddress(entry.address, blocked)
-                )
-            ) {
-                callback(
-                    new HostError(
-                        `${hostname} points to a private or reserved address.`
-                    ),
-                    []
-                )
-
-                return
-            }
-
-            if (options.all) {
-                callback(null, addresses)
-
-                return
-            }
-
-            const [first] = addresses
-
-            if (!first) {
-                callback(
-                    new HostError(`${hostname} did not resolve to an address.`),
-                    []
-                )
-
-                return
-            }
-
-            callback(null, first.address, first.family)
-        })
+    return {
+        httpAgent: new RequestFilteringHttpAgent(options),
+        httpsAgent: new RequestFilteringHttpsAgent(options),
+        lookup,
     }
 }
 
-export function createHostCheck(lookup: Lookup) {
-    return (host: string) =>
-        new Promise<void>((resolve, reject) => {
-            lookup(host, {}, error => {
-                if (!error) {
-                    resolve()
-
-                    return
-                }
-
-                reject(
-                    new HostError(
-                        `${host} could not be reached as a public host.`
-                    )
-                )
+export function createHostCheck(fetchImpl: FetchLike) {
+    return async (host: string): Promise<void> => {
+        try {
+            const response = await fetchImpl(`https://${host}/`, {
+                method: 'HEAD',
+                redirect: 'manual',
             })
-        })
+
+            await response.body?.cancel()
+        } catch {
+            throw new HostError(
+                `${host} could not be reached as a public host.`
+            )
+        }
+    }
 }
 
 export function guardedRequestConfig(
     url: string,
     init: RequestInit | undefined,
-    lookup: Lookup,
-    blocked: ReadonlySet<string>,
+    guard: Guard,
     deadlineMs: number = REQUEST_DEADLINE_MS
 ): AxiosRequestConfig {
     const deadline = AbortSignal.timeout(deadlineMs)
 
     return {
         adapter: 'http',
-        beforeRedirect: redirectGuard(blocked),
+        beforeRedirect: redirectGuard,
         data: init?.body,
         headers: plainHeaders(init),
-        lookup: lookup as NonNullable<AxiosRequestConfig['lookup']>,
+        httpAgent: guard.httpAgent,
+        httpsAgent: guard.httpsAgent,
+        ...(guard.lookup && {
+            lookup: guard.lookup as NonNullable<AxiosRequestConfig['lookup']>,
+        }),
         maxBodyLength: MAX_REQUEST_BYTES,
         maxRedirects: init?.redirect === 'manual' ? 0 : MAX_REDIRECTS,
         method: init?.method ?? 'GET',
@@ -157,26 +115,6 @@ export function guardedRequestConfig(
         url,
         validateStatus: () => true,
     }
-}
-
-export function isPublicAddress(
-    address: string,
-    blocked: ReadonlySet<string> = new Set()
-): boolean {
-    if (!ipaddr.isValid(address)) {
-        return false
-    }
-
-    const parsed = ipaddr.process(address)
-
-    const isGlobalUnicast =
-        parsed.kind() === 'ipv4' || parsed.match(...IPV6_GLOBAL_UNICAST)
-
-    return (
-        parsed.range() === 'unicast' &&
-        isGlobalUnicast &&
-        !blocked.has(parsed.toString())
-    )
 }
 
 export function normalizeHost(input: string): string {
@@ -213,27 +151,14 @@ export function normalizeHost(input: string): string {
     return url.hostname.replace(/\.$/, '')
 }
 
-export function redirectGuard(blocked: ReadonlySet<string>) {
-    return (options: Record<string, unknown>): void => {
-        assertPublicTarget(
-            {
-                hostname:
-                    typeof options.hostname === 'string'
-                        ? options.hostname
-                        : '',
-                port:
-                    typeof options.port === 'string' ||
-                    typeof options.port === 'number'
-                        ? String(options.port)
-                        : '',
-                protocol:
-                    typeof options.protocol === 'string'
-                        ? options.protocol
-                        : '',
-            },
-            blocked
-        )
-    }
+export function redirectGuard(options: Record<string, unknown>): void {
+    assertHttpsTarget({
+        port:
+            typeof options.port === 'string' || typeof options.port === 'number'
+                ? String(options.port)
+                : '',
+        protocol: typeof options.protocol === 'string' ? options.protocol : '',
+    })
 }
 
 export function toFetchResponse(
@@ -264,22 +189,23 @@ export function toFetchResponse(
     })
 }
 
-function assertPublicTarget(
-    target: { hostname: string; port: string; protocol: string },
-    blocked: ReadonlySet<string>
-): void {
+function asCidr(address: string): string {
+    const family = isIP(address)
+
+    if (family === 0) {
+        return address
+    }
+
+    return `${address}/${family === 4 ? 32 : 128}`
+}
+
+function assertHttpsTarget(target: { port: string; protocol: string }): void {
     if (target.protocol !== 'https:') {
         throw new HostError('Only https URLs are fetched.')
     }
 
     if (target.port && target.port !== '443') {
         throw new HostError('Only the default https port (443) is fetched.')
-    }
-
-    const hostname = target.hostname.replaceAll(/^\[|\]$/g, '')
-
-    if (ipaddr.isValid(hostname) && !isPublicAddress(hostname, blocked)) {
-        throw new HostError(`${hostname} is a private or reserved address.`)
     }
 }
 
@@ -290,8 +216,7 @@ function plainHeaders(init?: RequestInit): Record<string, string> {
 const processDownloads = pLimit(MAX_CONCURRENT_DOWNLOADS)
 
 export function createGuardedFetch(
-    lookup: Lookup,
-    blocked: ReadonlySet<string> = new Set(),
+    guard: Guard,
     limits: Partial<BodyLimits> = {}
 ): FetchLike {
     const body: BodyLimits = {
@@ -300,9 +225,9 @@ export function createGuardedFetch(
     }
 
     return async (url, init) => {
-        assertPublicTarget(new URL(url), blocked)
+        assertHttpsTarget(new URL(url))
         const response = await axios.request<Readable>(
-            guardedRequestConfig(url, init, lookup, blocked)
+            guardedRequestConfig(url, init, guard)
         )
 
         return toFetchResponse(response, body)

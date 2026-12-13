@@ -57,7 +57,7 @@ export function pageUrl(pendingId: string, params: PageParams = {}): string {
     return `${search ? `${base}?${search}` : base}${anchor}`
 }
 
-export function sendExpired(c: Context): Response {
+export function sendExpired(c: Context): Promise<Response> | Response {
     return c.html(
         renderMessagePage(
             'This link has expired',
