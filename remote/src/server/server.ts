@@ -2,7 +2,6 @@ import type { FetchLike } from '@standup/remote-api'
 
 import { requireMcpAuth } from '@better-auth/mcp'
 import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider'
-import { glitchtipOptions } from '@jubstaa/glitchtip'
 import {
     bearerAuthChallengeResponse,
     createMcpHandler,
@@ -42,6 +41,7 @@ import {
 import { MAX_RESPONSE_BYTES } from '../ssrf/ssrf.constants'
 import { createRemoteServer } from '../tools/tools'
 import { createUpstream } from '../upstream/upstream'
+import { sentryOptions } from './sentry-options'
 import {
     ICON_CACHE_SECONDS,
     ICON_ROUTES,
@@ -81,7 +81,7 @@ export function createApp(
     const app = new Hono()
     const mcpUrl = new URL('/mcp', config.baseUrl)
 
-    app.use(sentry(app, { ...glitchtipOptions, dsn: config.glitchtipDsn }))
+    app.use(sentry(app, { ...sentryOptions, dsn: config.glitchtipDsn }))
     mountIcons(app)
     app.use(
         secureHeaders({
