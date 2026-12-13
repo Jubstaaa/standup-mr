@@ -273,6 +273,8 @@ release-please opens the release pull request; merging it publishes the package 
 
 To run your own hosted server, copy `remote/.env.example` to `remote/.env` and fill it in before `docker compose -f remote/docker-compose.yml up -d`: `PUBLIC_URL` is the origin your assistant sees, `ENCRYPTION_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`) that encrypts every stored token (losing it means every user reconnects), `BETTER_AUTH_SECRET` is another random value of at least 32 characters that signs the sign-in flow ([Better Auth](https://www.better-auth.com) is the OAuth server), `GLITCHTIP_DSN` optionally sends server errors to a Sentry-compatible tracker, `BLOCKED_ADDRESSES` lists extra comma-separated addresses a self-hosted host must not resolve to, and the GitHub and GitLab entries are your OAuth applications.
 
+The server limits only token form attempts itself; the request rate of `POST /mcp` is limited in front of it. The hosted instance does that at Cloudflare (20 POST requests per 10 seconds per address), so give your own server a rate limit in its proxy.
+
 ## License
 
 [MIT](LICENSE)
