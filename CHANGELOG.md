@@ -4,6 +4,15 @@ All notable changes to standup-mr are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.3](https://github.com/Jubstaaa/standup-mr/compare/v2.1.2...v2.1.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @jubstaa/glitchtip to ^1.1.1 ([#185](https://github.com/Jubstaaa/standup-mr/issues/185)) ([e419e62](https://github.com/Jubstaaa/standup-mr/commit/e419e62a0725284868fb5596c2701d22b70c1b03))
+* **deps:** update dependency @jubstaa/glitchtip to ^1.1.2 ([#187](https://github.com/Jubstaaa/standup-mr/issues/187)) ([22b6301](https://github.com/Jubstaaa/standup-mr/commit/22b63010863f3ac8283d6fff8ae88f73953ac0e9))
+* report errors with the Sentry SDK options directly ([#189](https://github.com/Jubstaaa/standup-mr/issues/189)) ([f74ec5f](https://github.com/Jubstaaa/standup-mr/commit/f74ec5f66e8e0f3264bf72056f2c4792d63072f8))
+
 ## [2.1.2](https://github.com/Jubstaaa/standup-mr/compare/v2.1.1...v2.1.2) (2026-12-12)
 
 
