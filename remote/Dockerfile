@@ -37,6 +37,9 @@ ENV DATABASE_PATH=/data/standup.db
 RUN mkdir -p /data && chown bun:bun /data
 USER bun
 
+ARG RELEASE_ID
+ENV SENTRY_RELEASE=$RELEASE_ID
+
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
     CMD ["bun", "-e", "const r = await fetch(`http://127.0.0.1:${process.env.PORT}/health`); process.exit(r.ok ? 0 : 1)"]
