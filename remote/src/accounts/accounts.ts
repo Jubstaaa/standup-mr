@@ -26,28 +26,37 @@ export function createTokenRefresher(
 
     async function refresh(stale: Account, now: number): Promise<string> {
         const account = accounts.get(stale.id)
+
         if (!account) {
             throw new AccountError(
                 `The ${describeAccount(stale)} account is no longer linked. Reconnect the connector.`
             )
         }
-        if (isCurrent(account, now)) return account.accessToken
+
+        if (isCurrent(account, now)) {
+            return account.accessToken
+        }
+
         const app = upstream.resolve(
             account.provider,
             account.host,
             account.connectionId
         )
+
         if (!app || !account.refreshToken) {
             throw new AccountError(
                 `The ${describeAccount(account)} login has expired. Reconnect the connector.`
             )
         }
+
         if (!accounts.claimRefresh(account.id, now, now + REFRESH_CLAIM_MS)) {
             throw new Error(
                 `The ${describeAccount(account)} login is being renewed by another request. Try again in a moment.`
             )
         }
+
         let tokens: UpstreamTokens
+
         try {
             tokens = await upstream.refresh(app, account.refreshToken, now)
         } catch (cause) {
@@ -56,6 +65,7 @@ export function createTokenRefresher(
                 cause instanceof oauth.ResponseBodyError
                     ? ` (${cause.error}, HTTP ${cause.status})`
                     : ''
+
             logger.error(
                 `token renewal failed for ${describeAccount(account)}: ${errorDetail(cause)}${refusal}`
             )
@@ -72,6 +82,7 @@ export function createTokenRefresher(
                 `The ${describeAccount(account)} login was renewed but could not be saved. Reconnect the connector.`
             )
         }
+
         return tokens.accessToken
     }
 
@@ -79,14 +90,22 @@ export function createTokenRefresher(
         account: Account,
         now: number
     ): Promise<string> {
-        if (isCurrent(account, now)) return account.accessToken
+        if (isCurrent(account, now)) {
+            return account.accessToken
+        }
 
         const pending = inFlight.get(account.id)
-        if (pending) return pending
+
+        if (pending) {
+            return pending
+        }
+
         const refreshing = refresh(account, now).finally(() =>
             inFlight.delete(account.id)
         )
+
         inFlight.set(account.id, refreshing)
+
         return refreshing
     }
 }
@@ -104,6 +123,7 @@ export function pickAccount(
             'No account is linked to this connector. Reconnect it and link GitHub or GitLab.'
         )
     }
+
     const host = filter.host?.toLowerCase()
     const matches = accounts.filter(
         account =>
@@ -111,14 +131,19 @@ export function pickAccount(
             (!host || account.host === host)
     )
     const [only] = matches
-    if (matches.length === 1 && only) return only
+
+    if (matches.length === 1 && only) {
+        return only
+    }
 
     const linked = accounts.map(describeAccount).join('; ')
+
     if (matches.length === 0) {
         throw new AccountError(
             `No linked account matches. Linked accounts: ${linked}.`
         )
     }
+
     throw new AccountError(
         `Several accounts are linked (${linked}). Pass provider or host to pick one — ask the user which they mean.`
     )
@@ -164,12 +189,14 @@ function refreshFailure(account: Account, cause: unknown): Error {
             `The ${describeAccount(account)} login could not be renewed. Reconnect the connector.`
         )
     }
+
     if (isRejectedClient(cause)) {
         return new Error(
             `The ${account.host} sign-in app was rejected, so the ${describeAccount(account)} login cannot be renewed. The server operator has to fix the app; reconnecting will not help.`,
             { cause }
         )
     }
+
     return new Error(
         `The ${describeAccount(account)} login could not be renewed right now. Try again in a few minutes.`,
         { cause }

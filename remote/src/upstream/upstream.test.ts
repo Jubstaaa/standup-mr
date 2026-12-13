@@ -10,6 +10,7 @@ describe('authorizationServer', () => {
         const callback = new URL(
             'https://standup.example.com/connect/callback/github?code=c&state=s&iss=https%3A%2F%2Fgithub.com%2Flogin%2Foauth'
         )
+
         expect(() =>
             oauth.validateAuthResponse(
                 authorizationServer('github', 'github.com'),
@@ -24,6 +25,7 @@ describe('authorizationServer', () => {
         const callback = new URL(
             'https://standup.example.com/connect/callback/github/ghe.example.com?code=c&state=s&iss=https%3A%2F%2Fghe.example.com%2Flogin%2Foauth'
         )
+
         expect(() =>
             oauth.validateAuthResponse(
                 authorizationServer('github', 'ghe.example.com'),
@@ -36,6 +38,7 @@ describe('authorizationServer', () => {
 
     test('accepts a GitLab callback with or without iss', () => {
         const server = authorizationServer('gitlab', 'gitlab.com')
+
         for (const query of [
             'code=c&state=s',
             'code=c&state=s&iss=https%3A%2F%2Fgitlab.com',
@@ -55,6 +58,7 @@ describe('authorizationServer', () => {
         const callback = new URL(
             'https://standup.example.com/cb?code=c&state=s&iss=https%3A%2F%2Fevil.example.com'
         )
+
         expect(() =>
             oauth.validateAuthResponse(
                 authorizationServer('github', 'github.com'),

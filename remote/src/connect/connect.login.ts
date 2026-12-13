@@ -26,7 +26,11 @@ export function finishUpstreamLogin(
 ): Handler {
     return async c => {
         const callback = resolveCallbackLogin(deps, cookieName, c)
-        if (!callback) return sendExpired(c)
+
+        if (!callback) {
+            return sendExpired(c)
+        }
+
         const { app, login } = callback
         const { pending } = login
         const panel: PageParams = app.isInstance
@@ -35,6 +39,7 @@ export function finishUpstreamLogin(
         const failed = app.isInstance
             ? 'signin-failed-instance'
             : 'signin-failed'
+
         if (!query(c, 'code')) {
             return redirectWithoutCode(c, app, {
                 cancelled: pageUrl(pending.id, {
@@ -44,13 +49,16 @@ export function finishUpstreamLogin(
                 failed: pageUrl(pending.id, { ...panel, error: failed }),
             })
         }
+
         try {
             await completeLogin(deps, c, callback)
+
             return c.redirect(pageUrl(pending.id))
         } catch (error) {
             logger.error(
                 `sign-in to ${app.kind} ${app.host} failed: ${errorDetail(error)}`
             )
+
             return c.redirect(pageUrl(pending.id, { ...panel, error: failed }))
         }
     }
@@ -62,10 +70,16 @@ export function startUpstreamLogin(deps: ConnectDeps): PendingHandler {
         const app =
             route &&
             deps.upstream.resolve(route.kind, route.host, pending.connectionId)
-        if (!app) return c.redirect(pageUrl(pending.id))
+
+        if (!app) {
+            return c.redirect(pageUrl(pending.id))
+        }
+
         const state = randomToken()
         const codeVerifier = randomToken()
+
         deps.store.pending.setUpstreamLogin(pending, state, codeVerifier, app)
+
         return c.redirect(
             await deps.upstream.authorizationUrl(app, state, codeVerifier)
         )
@@ -85,6 +99,7 @@ async function completeLogin(
         login.codeVerifier,
         deps.now()
     )
+
     await linkAccount(deps, {
         host: app.host,
         kind: app.kind,
@@ -92,6 +107,7 @@ async function completeLogin(
         source: 'oauth',
         tokens,
     })
+
     if (app.isInstance) {
         deps.store.instances.markVerified(
             pending.connectionId,
@@ -104,6 +120,7 @@ async function completeLogin(
 
 function publicUrl(c: Context, baseUrl: URL): URL {
     const { pathname, search } = new URL(c.req.url)
+
     return new URL(`${pathname}${search}`, baseUrl)
 }
 
@@ -113,10 +130,15 @@ function redirectWithoutCode(
     targets: { cancelled: string; failed: string }
 ): Response {
     const upstreamError = query(c, 'error')
-    if (upstreamError === 'access_denied') return c.redirect(targets.cancelled)
+
+    if (upstreamError === 'access_denied') {
+        return c.redirect(targets.cancelled)
+    }
+
     logger.error(
         `sign-in to ${app.kind} ${app.host} returned no code: error=${upstreamError || '(none)'} ${query(c, 'error_description')}`
     )
+
     return c.redirect(targets.failed)
 }
 
@@ -143,11 +165,16 @@ function resolveCallbackLogin(
             login.host,
             login.pending.connectionId
         )
+
     if (login && route && !isSameApp) {
         logger.error(
             `upstream callback for ${route.kind} ${route.host} came back for a login started with ${login.kind} ${login.host}; refused`
         )
     }
-    if (!isSameApp || !app || login.pending.finishedRedirect) return undefined
+
+    if (!isSameApp || !app || login.pending.finishedRedirect) {
+        return undefined
+    }
+
     return { app, login, state }
 }

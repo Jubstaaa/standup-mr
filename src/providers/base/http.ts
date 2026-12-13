@@ -22,7 +22,10 @@ export function apiFailure(
 ): ApiError {
     if (status === 403 || status === 429) {
         const limited = rateLimited(host, header)
-        if (limited) return new ApiError(limited, status)
+
+        if (limited) {
+            return new ApiError(limited, status)
+        }
     }
 
     if (status === 401) {
@@ -44,33 +47,52 @@ export function apiFailure(
 
 export function unreachable(host: string, cause: unknown): ApiError {
     const detail = cause instanceof Error ? cause.message : String(cause)
+
     return new ApiError(`Could not reach ${host}: ${detail}`)
 }
 
 function rateLimited(host: string, header: HeaderReader): null | string {
     const remaining =
         header('x-ratelimit-remaining') ?? header('ratelimit-remaining')
+
     if (remaining === '0') {
         return `${host} rate limit reached${resetAt(header)}.`
     }
+
     const retry = retryAfter(header)
+
     return retry ? `${host} rate limit reached${retry}.` : null
 }
 
 function resetAt(header: HeaderReader): string {
     const reset = header('x-ratelimit-reset') ?? header('ratelimit-reset')
-    if (!reset) return ''
+
+    if (!reset) {
+        return ''
+    }
+
     const seconds = Number(reset)
-    if (!Number.isFinite(seconds) || seconds <= 0) return ''
+
+    if (!Number.isFinite(seconds) || seconds <= 0) {
+        return ''
+    }
+
     return `; resets at ${new Date(seconds * 1000).toISOString()}`
 }
 
 function retryAfter(header: HeaderReader): string {
     const value = header('retry-after')
-    if (!value) return ''
+
+    if (!value) {
+        return ''
+    }
+
     const seconds = Number(value)
-    if (!Number.isFinite(seconds) || seconds <= 0)
+
+    if (!Number.isFinite(seconds) || seconds <= 0) {
         return `; retry after ${value}`
+    }
+
     return `; retry after ${seconds}s`
 }
 
@@ -98,14 +120,20 @@ export function cappedJsonFetch(
 ): FetchLike {
     return async (url, init) => {
         const response = await reach(fetchImpl, host, url, init)
-        if (response.status < 200) return response
+
+        if (response.status < 200) {
+            return response
+        }
+
         const path = new URL(url).pathname
         const text = await readCapped(response, maxBytes, host, path)
         const headers = new Headers(response.headers)
+
         if (response.ok && text) {
             assertJson(text, response, `${host} answered ${path}`)
             headers.set('content-type', 'application/json')
         }
+
         return rebuilt(response, text, headers, url)
     }
 }
@@ -116,11 +144,13 @@ export async function readTail(
 ): Promise<string> {
     const kept: Uint8Array[] = []
     let size = 0
+
     for await (const chunk of (response.body ??
         []) as AsyncIterable<Uint8Array>) {
         kept.push(chunk)
         size += chunk.byteLength
         let oldest = kept[0]
+
         while (
             kept.length > 1 &&
             oldest &&
@@ -131,17 +161,28 @@ export async function readTail(
             oldest = kept[0]
         }
     }
+
     const bytes = Buffer.concat(kept)
-    if (bytes.length <= maxBytes) return bytes.toString('utf8')
+
+    if (bytes.length <= maxBytes) {
+        return bytes.toString('utf8')
+    }
+
     const tail = bytes.subarray(bytes.length - maxBytes).toString('utf8')
+
     return `[log truncated to its last ${sizeLabel(maxBytes)}]\n${tail}`
 }
 
 export function tailTextFetch(fetchImpl: FetchLike, host: string): FetchLike {
     return async (url, init) => {
         const response = await reach(fetchImpl, host, url, init)
-        if (!response.ok) return response
+
+        if (!response.ok) {
+            return response
+        }
+
         const text = await readTail(response)
+
         return rebuilt(response, text, response.headers, url)
     }
 }
@@ -151,6 +192,7 @@ function assertJson(text: string, response: Response, answer: string): void {
         JSON.parse(text)
     } catch {
         const type = response.headers.get('content-type') ?? 'none'
+
         throw new ApiError(
             `${answer} with something that is not JSON (content-type ${type}).`
         )
@@ -162,11 +204,16 @@ function byteCap(
     tooLarge: () => Error
 ): TransformStream<Uint8Array, Uint8Array> {
     let size = 0
+
     return new TransformStream({
         transform(chunk, controller) {
             size += chunk.byteLength
-            if (size > maxBytes) controller.error(tooLarge())
-            else controller.enqueue(chunk)
+
+            if (size > maxBytes) {
+                controller.error(tooLarge())
+            } else {
+                controller.enqueue(chunk)
+            }
         },
     })
 }
@@ -199,10 +246,14 @@ async function readCapped(
                 )
         )
     )
+
     try {
         return await new Response(capped).text()
     } catch (cause) {
-        if (cause instanceof ApiError) throw cause
+        if (cause instanceof ApiError) {
+            throw cause
+        }
+
         throw unreachable(host, cause)
     }
 }
@@ -218,7 +269,9 @@ function rebuilt(
         status: response.status,
         statusText: response.statusText,
     })
+
     Object.defineProperty(copy, 'url', { value: response.url || url })
+
     return copy
 }
 
@@ -240,7 +293,10 @@ export async function orNull<T>(request: Promise<T>): Promise<null | T> {
     try {
         return await request
     } catch (cause) {
-        if (cause instanceof ApiError && cause.status === 404) return null
+        if (cause instanceof ApiError && cause.status === 404) {
+            return null
+        }
+
         throw cause
     }
 }
@@ -253,9 +309,11 @@ export function retryingFetch(
         await pRetry(
             async attempt => {
                 const response = await fetchImpl(url, init)
+
                 if (response.status < 500 || attempt >= RETRY_ATTEMPTS) {
                     return response
                 }
+
                 await response.body?.cancel()
                 throw new ServerFailure(`${url} returned ${response.status}`)
             },

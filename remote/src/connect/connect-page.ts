@@ -104,6 +104,7 @@ export function renderConsentPage(
     oauthQuery: string
 ): string {
     const name = escapeHtml(client.name)
+
     return renderDocument(
         `Allow ${client.name} to use standup-mr`,
         `${lockup(client)}
@@ -166,6 +167,7 @@ function accountRows(base: string, accounts: Account[]): string {
     if (accounts.length === 0) {
         return '<p class="empty">No account linked yet. Link at least one to continue.</p>'
     }
+
     const rows = accounts
         .map(
             account => `<li class="account">
@@ -177,6 +179,7 @@ function accountRows(base: string, accounts: Account[]): string {
         </li>`
         )
         .join('')
+
     return `<ul class="accounts">${rows}</ul>`
 }
 
@@ -186,12 +189,17 @@ function clientTile(client: ClientIdentity): string {
         client.isRecognized && /claude/i.test(clientName)
             ? CLAUDE_ICON
             : `<span class="monogram">${escapeHtml(clientName.slice(0, 1).toUpperCase())}</span>`
+
     return `<span class="tile tile-client" title="${escapeHtml(clientName)}">${mark}</span>`
 }
 
 function githubHint(model: ConnectPageModel): string {
     const hasGithub = model.providers.some(link => link.kind === 'github')
-    if (!hasGithub || !model.githubInstallUrl) return ''
+
+    if (!hasGithub || !model.githubInstallUrl) {
+        return ''
+    }
+
     return `<p class="hint">Org repositories missing? <a href="${escapeHtml(model.githubInstallUrl)}" target="_blank" rel="noopener">Install the GitHub App on your org</a>, or add github.com as a host below with a fine-grained token.</p>`
 }
 
@@ -201,6 +209,7 @@ function hiddenHost(panel: SelfHostedPanel): string {
 
 function hostFields(panel?: SelfHostedPanel): string {
     const kind = panel?.kind ?? 'gitlab'
+
     return `<label>Provider
         <select name="provider">
             <option value="gitlab"${kind === 'gitlab' ? ' selected' : ''}>GitLab</option>
@@ -219,14 +228,19 @@ function lockup(client: ClientIdentity): string {
 }
 
 function providerButtons(model: ConnectPageModel): string {
-    if (model.providers.length === 0) return ''
+    if (model.providers.length === 0) {
+        return ''
+    }
+
     const buttons = model.providers
         .map(link => {
             const label =
                 link.host === GITHUB_HOST ? 'GitHub' : escapeHtml(link.host)
+
             return `<a class="provider" href="${escapeHtml(link.href)}">${PROVIDER_ICONS[link.kind]}<span>Link a ${label} account</span></a>`
         })
         .join('')
+
     return `<div class="providers">${buttons}</div>`
 }
 
@@ -241,6 +255,7 @@ function scheduleForm(base: string, schedule?: Schedule): string {
         ([value, name]) =>
             `<label class="check"><input type="checkbox" name="day" value="${value}"${days.has(value) ? ' checked' : ''}>${name}</label>`
     ).join('')
+
     return `<div class="setup" id="schedule">
         <h3>Post automatically</h3>
         ${scheduleStatus(schedule)}
@@ -260,7 +275,10 @@ function scheduleForm(base: string, schedule?: Schedule): string {
 }
 
 function scheduleStatus(schedule?: Schedule): string {
-    if (!schedule) return ''
+    if (!schedule) {
+        return ''
+    }
+
     const warning = schedule.lastWarning
         ? ` ${escapeHtml(schedule.lastWarning)}`
         : ''
@@ -275,6 +293,7 @@ function scheduleStatus(schedule?: Schedule): string {
                 })
             )}.${warning}</p>`
           : ''
+
     return `<p class="saved">${escapeHtml(describeSchedule(schedule))}.</p>${last}`
 }
 
@@ -291,6 +310,7 @@ function selfHostedPanel(base: string, panel: SelfHostedPanel): string {
     const signIn = panel.signInHref
         ? `<a class="provider" href="${escapeHtml(panel.signInHref)}">${PROVIDER_ICONS[panel.kind]}<span>Sign in with ${host}</span></a>`
         : `<p class="hint">${host} isn't set up for sign-in yet.</p>`
+
     return `<div class="panel">
         ${signIn}
         ${panel.canSetUp ? setupSteps(base, panel) : ''}
@@ -307,6 +327,7 @@ function selfHostedSection(base: string, panel?: SelfHostedPanel): string {
             ${hostFields()}
             <button class="secondary" type="submit">Continue</button>
         </form>`
+
     return `<details class="disclosure" id="self-hosted"${panel ? ' open' : ''}>
         <summary>Your company's GitLab or GitHub Enterprise</summary>
         <div class="fields">${body}</div>
@@ -319,6 +340,7 @@ function setupSteps(base: string, panel: SelfHostedPanel): string {
         panel.kind === 'github'
             ? '<code>repo</code> and <code>read:user</code>. GitHub has no read-only scope for private pull requests, so <code>repo</code> is the narrowest that works.'
             : '<code>read_api</code> and <code>read_user</code>, and tick Confidential.'
+
     return `<div class="setup">
         <h3>Set up sign-in to ${host}</h3>
         <ol class="steps">
@@ -341,6 +363,7 @@ function tokenOption(base: string, panel: SelfHostedPanel): string {
         panel.kind === 'github'
             ? 'read access to pull requests, actions and checks'
             : '<code>read_api</code>'
+
     return `<details class="nested">
         <summary>Or paste a personal access token</summary>
         <form method="post" action="${base}/token" class="fields">
@@ -363,6 +386,7 @@ function webhookForm(
     const remove = webhook
         ? `<form method="post" action="${base}/webhook"><input type="hidden" name="url" value=""><button class="quiet" type="submit">Stop posting to this channel</button></form>`
         : ''
+
     return `<details class="disclosure disclosure-last"${webhook ? ' open' : ''}>
         <summary>Post notes to a chat channel <span class="optional">Optional</span></summary>
         <div class="fields">

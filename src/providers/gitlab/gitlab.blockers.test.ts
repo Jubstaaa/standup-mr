@@ -44,6 +44,7 @@ describe('getBlockers', () => {
             mr({ pipeline: 'success' }),
             mr({ pipeline: null, pipelineId: null }),
         ])
+
         expect(rows).toEqual([])
     })
 
@@ -62,6 +63,7 @@ describe('getBlockers', () => {
         )
 
         const [row] = await gl.getBlockers([mr()])
+
         expect(row).toMatchObject({
             errors: ['error: npm ci failed with 404'],
             job: 'quality',
@@ -83,6 +85,7 @@ describe('getBlockers', () => {
         )
 
         const [row] = await gl.getBlockers([mr()])
+
         expect(row).toMatchObject({ job: 'unknown', mr: 6 })
         expect(row!.errors[0]).toMatch(
             /diagnosis unavailable: no failed job found in pipeline 99/
@@ -93,6 +96,7 @@ describe('getBlockers', () => {
         const urls: string[] = []
         const gl = new GitLabProvider('h', 't', async url => {
             urls.push(url)
+
             return new Response('[]')
         })
 
@@ -109,6 +113,7 @@ describe('getBlockers', () => {
         )
 
         const [blocker] = await gl.getBlockers([mr()])
+
         expect(blocker).toMatchObject({
             job: 'unknown',
             mr: 6,

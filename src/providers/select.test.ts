@@ -55,6 +55,7 @@ describe('chooseKind', () => {
 
     it('lets an explicit host win over ambient environment variables', () => {
         const env = { GITLAB_TOKEN: 'glpat-x' }
+
         expect(chooseKind({ env, host: 'github.com', probe: NONE })).toBe(
             'github'
         )
@@ -62,6 +63,7 @@ describe('chooseKind', () => {
 
     it('lets an explicit host win over STANDUP_PROVIDER', () => {
         const env = { STANDUP_PROVIDER: 'gitlab' }
+
         expect(chooseKind({ env, host: 'github.com', probe: NONE })).toBe(
             'github'
         )
@@ -94,6 +96,7 @@ describe('chooseKind', () => {
 
     it('refuses to guess when both environment pairs are configured', () => {
         const env = { GITHUB_TOKEN: 'ghp', GITLAB_TOKEN: 'glpat' }
+
         expect(() => chooseKind({ env, probe: NONE })).toThrow(
             /Both GITHUB_\* and GITLAB_\*/
         )
@@ -105,11 +108,13 @@ describe('chooseKind', () => {
             GITLAB_HOST: 'gitlab.example.com',
             GITLAB_TOKEN: 'glpat',
         }
+
         expect(chooseKind({ env, probe: NONE })).toBe('gitlab')
     })
 
     it('lets a configured GITHUB_HOST win over an ambient GITLAB_TOKEN', () => {
         const env = { GITHUB_HOST: 'github.acme.com', GITLAB_TOKEN: 'glpat' }
+
         expect(chooseKind({ env, probe: NONE })).toBe('github')
     })
 
@@ -118,6 +123,7 @@ describe('chooseKind', () => {
             GITHUB_HOST: 'github.acme.com',
             GITLAB_HOST: 'gitlab.acme.com',
         }
+
         expect(() => chooseKind({ env, probe: NONE })).toThrow(
             /Both GITHUB_\* and GITLAB_\*/
         )
@@ -139,6 +145,7 @@ describe('chooseKind', () => {
             github: () => ['github.com'],
             gitlab: () => ['gitlab.com'],
         }
+
         expect(() => chooseKind({ env: {}, probe: both })).toThrow(
             /Both gh and glab are authenticated/
         )

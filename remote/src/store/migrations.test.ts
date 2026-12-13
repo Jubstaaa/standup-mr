@@ -40,6 +40,7 @@ const folders: string[] = []
 
 function migrationsFolder(statements: string): string {
     const folder = mkdtempSync(join(tmpdir(), 'standup-migrations-'))
+
     folders.push(folder)
     mkdirSync(join(folder, 'meta'))
     writeFileSync(
@@ -59,6 +60,7 @@ function migrationsFolder(statements: string): string {
         })
     )
     writeFileSync(join(folder, '0000_test.sql'), statements)
+
     return folder
 }
 
@@ -71,6 +73,7 @@ afterEach(() => {
 describe('migrate', () => {
     test('brings a fresh database to the latest schema', () => {
         const db = new Database(':memory:')
+
         run(db)
         expect(tables(db)).toEqual(APP_TABLES)
         expect(isCurrent(db)).toBe(true)
@@ -78,6 +81,7 @@ describe('migrate', () => {
 
     test('removes what the pre-Drizzle runner left behind', () => {
         const db = new Database(':memory:')
+
         db.run(`
             CREATE TABLE instances (kind text, host text, created_at integer);
             PRAGMA user_version = 5;
@@ -91,6 +95,7 @@ describe('migrate', () => {
 
     test('is a no-op when the database is already current', () => {
         const db = new Database(':memory:')
+
         run(db)
         db.query(
             'INSERT INTO connections (id, created_at, last_used_at) VALUES (?, ?, ?)'
@@ -102,6 +107,7 @@ describe('migrate', () => {
 
     test('rebuilds a parent table without cascading into its children', () => {
         const db = new Database(':memory:')
+
         run(db)
         db.run('PRAGMA foreign_keys = ON')
         db.run(`
@@ -139,6 +145,7 @@ PRAGMA foreign_keys=ON;`)
 
     test('fails loudly when a migration leaves a broken reference', () => {
         const db = new Database(':memory:')
+
         run(db)
         expect(() =>
             run(
@@ -153,6 +160,7 @@ PRAGMA foreign_keys=ON;`)
 
     test('reports a database that is behind the latest migration', () => {
         const db = new Database(':memory:')
+
         run(db)
         db.run('DELETE FROM __drizzle_migrations')
         expect(isCurrent(db)).toBe(false)

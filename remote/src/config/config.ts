@@ -32,12 +32,15 @@ export function loadConfig(
     env: Record<string, string | undefined> = process.env
 ): RemoteConfig {
     const parsed = envSchema.safeParse(env)
+
     if (!parsed.success) {
         throw new Error(
             `Invalid environment:\n${z.prettifyError(parsed.error)}`
         )
     }
+
     const values = parsed.data
+
     return {
         authSecret: values.BETTER_AUTH_SECRET,
         baseUrl: new URL(values.PUBLIC_URL),

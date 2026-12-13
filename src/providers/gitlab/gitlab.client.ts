@@ -45,6 +45,7 @@ export function createGitLabClient(
             handler
         ),
     }
+
     return {
         approvals: new MergeRequestApprovals(options),
         discussions: new MergeRequestDiscussions(options),
@@ -60,19 +61,26 @@ function jsonHandler(fetchJson: FetchLike, host: string): RequestHandlerFn {
     return async (endpoint, raw) => {
         const options = (raw ?? {}) as RequestOptions
         const url = new URL(endpoint, options.prefixUrl)
-        if (options.searchParams) url.search = options.searchParams
+
+        if (options.searchParams) {
+            url.search = options.searchParams
+        }
+
         const response = await fetchJson(url.href, {
             headers: options.headers ?? {},
             method: options.method ?? 'GET',
             signal: options.signal ?? null,
         })
+
         if (!response.ok) {
             await response.body?.cancel()
             throw apiFailure(host, response.status, name =>
                 response.headers.get(name)
             )
         }
+
         const text = await response.text()
+
         return {
             body: text ? (JSON.parse(text) as Record<string, unknown>) : null,
             headers: Object.fromEntries(response.headers),

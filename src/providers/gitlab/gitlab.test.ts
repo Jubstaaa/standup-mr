@@ -9,10 +9,12 @@ const SINCE = new Date('2026-08-01T12:00:00Z')
 
 function page(url: string, body: unknown, more: boolean): Response {
     const next = new URL(url)
+
     next.searchParams.set('page', '2')
     const headers: Record<string, string> = more
         ? { link: `<${next.href}>; rel="next"` }
         : {}
+
     return Response.json(body, { headers })
 }
 
@@ -24,11 +26,14 @@ function recordingFetch(
     const impl = vi.fn(async (url: string, init?: RequestInit) => {
         calls.push(url)
         const headers = new Headers(init?.headers)
+
         expect(headers.get('authorization')).toBe('Bearer tok')
         expect(headers.get('private-token')).toBeNull()
         const body = pages[Math.min(calls.length - 1, pages.length - 1)]
+
         return page(url, body, more(calls.length))
     })
+
     return Object.assign(impl as unknown as FetchLike, { calls })
 }
 
@@ -59,6 +64,7 @@ describe('GitLabProvider transport', () => {
         const boom: FetchLike = async () => {
             throw new Error('boom')
         }
+
         const gl = new GitLabProvider('gitlab.example.com', 'tok', boom)
 
         await expect(gl.getIdentity()).rejects.toThrow(
@@ -78,6 +84,7 @@ describe('GitLabProvider transport', () => {
         const boom: FetchLike = async () => {
             throw new Error('boom')
         }
+
         const gl = new GitLabProvider('gitlab.example.com', 'tok', boom)
 
         await expect(gl.getText(1, 2)).rejects.toThrow(/boom/)
@@ -102,6 +109,7 @@ describe('GitLabProvider transport', () => {
         const gl = new GitLabProvider('gitlab.example.com', 'tok', fetchImpl)
 
         const rows = await gl.getEvents(SINCE)
+
         expect(rows).toHaveLength(101)
         expect(fetchImpl.calls).toHaveLength(2)
     })
@@ -115,6 +123,7 @@ describe('GitLabProvider transport', () => {
         const gl = new GitLabProvider('gitlab.example.com', 'tok', fetchImpl)
 
         const rows = await gl.getEvents(SINCE)
+
         expect(rows).toHaveLength(PAGE_CAP * 100)
         expect(fetchImpl.calls).toHaveLength(PAGE_CAP)
     })
@@ -123,11 +132,17 @@ describe('GitLabProvider transport', () => {
 describe('GitLabProvider transient failures', () => {
     it('retries a 503 and returns the payload from the attempt that lands', async () => {
         let calls = 0
+
         const flaky: FetchLike = async () => {
             calls += 1
-            if (calls === 1) return new Response('', { status: 503 })
+
+            if (calls === 1) {
+                return new Response('', { status: 503 })
+            }
+
             return Response.json({ id: 7, username: 'dev' })
         }
+
         const gl = new GitLabProvider('gitlab.example.com', 'tok', flaky)
 
         await expect(gl.getIdentity()).resolves.toEqual({
@@ -139,10 +154,13 @@ describe('GitLabProvider transient failures', () => {
 
     it('still throws once the host stays down, so a bad run is never silent', async () => {
         let calls = 0
+
         const down: FetchLike = async () => {
             calls += 1
+
             return new Response('', { status: 503 })
         }
+
         const gl = new GitLabProvider('gitlab.example.com', 'tok', down)
 
         await expect(gl.getIdentity()).rejects.toThrow(/503/)
@@ -151,10 +169,13 @@ describe('GitLabProvider transient failures', () => {
 
     it('does not retry a 401, so an invalid token fails on the first call', async () => {
         let calls = 0
+
         const rejected: FetchLike = async () => {
             calls += 1
+
             return new Response('', { status: 401 })
         }
+
         const gl = new GitLabProvider('gitlab.example.com', 'tok', rejected)
 
         await expect(gl.getIdentity()).rejects.toThrow(/token/i)

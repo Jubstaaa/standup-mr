@@ -6,6 +6,7 @@ export function parseStored<T>(
     what: string
 ): T {
     let value: unknown
+
     try {
         value = JSON.parse(raw)
     } catch {
@@ -13,14 +14,18 @@ export function parseStored<T>(
             `Could not read the stored ${what}: it is not valid JSON.`
         )
     }
+
     const result = schema.safeParse(value)
+
     if (!result.success) {
         const paths = result.error.issues
             .map(issue => issue.path.join('.') || '(root)')
             .join(', ')
+
         throw new Error(
             `Could not read the stored ${what}: unexpected value at ${paths}.`
         )
     }
+
     return result.data
 }

@@ -12,6 +12,7 @@ describe('getIdentity', () => {
             't',
             routedFetch({ '/user': { id: 285, name: 'Dev', username: 'dev' } })
         )
+
         await expect(gl.getIdentity()).resolves.toEqual({
             id: 285,
             username: 'dev',
@@ -22,6 +23,7 @@ describe('getIdentity', () => {
         const gl = new GitLabProvider('gitlab.example.com', 't', async () => {
             throw new Error('offline')
         })
+
         await expect(gl.getIdentity()).rejects.toThrow(/gitlab\.example\.com/)
     })
 })
@@ -51,6 +53,7 @@ describe('getEvents', () => {
         )
 
         const rows = await gl.getEvents(new Date('2026-08-20T00:00:00Z'))
+
         expect(rows).toHaveLength(1)
         expect(rows[0]).toMatchObject({
             at: '2026-08-27T10:57',
@@ -79,6 +82,7 @@ describe('getEvents', () => {
         )
 
         const [row] = await gl.getEvents(new Date('2026-08-20T00:00:00Z'))
+
         expect(row).toMatchObject({
             branch: '',
             commits: 0,
@@ -213,6 +217,7 @@ describe('getMyMrs', () => {
         )
 
         const [row] = await gl.getMyMrs(TODAY)
+
         expect(row!.unresolved).toBe(1)
         expect(row!.bucket).toBe('blocked')
     })
@@ -240,6 +245,7 @@ describe('getMyMrs', () => {
         )
 
         const [row] = await gl.getMyMrs(TODAY)
+
         expect(row).toMatchObject({ iid: 11, provider: 'gitlab' })
     })
 })
@@ -267,6 +273,7 @@ describe('getReviews', () => {
         )
 
         const [row] = await gl.getReviews({ id: 285, username: 'dev' }, TODAY)
+
         expect(row).toMatchObject({
             approvedByMe: true,
             author: 'Teammate',
@@ -296,6 +303,7 @@ describe('getReviews', () => {
         )
 
         const [row] = await gl.getReviews({ id: 285, username: 'dev' }, TODAY)
+
         expect(row!.approvedByMe).toBe(false)
     })
 
@@ -322,6 +330,7 @@ describe('getReviews', () => {
         )
 
         const [row] = await gl.getReviews({ id: 285, username: 'dev' }, longAgo)
+
         expect(row!.fresh).toBe(true)
     })
 })

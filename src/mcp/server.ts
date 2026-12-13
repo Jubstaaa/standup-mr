@@ -35,11 +35,13 @@ export async function main(): Promise<void> {
 
 const entry = process.argv[1]
 let entryUrl: string | undefined
+
 try {
     entryUrl = entry ? pathToFileURL(realpathSync(entry)).href : undefined
 } catch {
     entryUrl = undefined
 }
+
 if (entryUrl && import.meta.url === entryUrl) {
     main().catch((error: unknown) => {
         process.stderr.write(

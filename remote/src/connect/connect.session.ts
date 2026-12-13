@@ -26,13 +26,16 @@ export function cancel(deps: ConnectDeps): PendingHandler {
         if (!deps.store.connections.isActive(pending.connectionId)) {
             deps.store.connections.delete(pending.connectionId)
         }
+
         const redirect = await completeAuthorization(
             deps.auth,
             c,
             pending.oauthQuery,
             false
         )
+
         deps.store.pending.finish(pending, redirect)
+
         return c.redirect(redirect)
     }
 }
@@ -41,7 +44,11 @@ export function decideConsent(deps: ConnectDeps): Handler {
     return async c => {
         const form = await readForm(c)
         const oauthQuery = field(form, 'oauth_query')
-        if (!(await verifiedQuery(deps.auth, oauthQuery))) return sendExpired(c)
+
+        if (!(await verifiedQuery(deps.auth, oauthQuery))) {
+            return sendExpired(c)
+        }
+
         return c.redirect(
             await consent(
                 deps.auth,
@@ -60,14 +67,17 @@ export function finish(deps: ConnectDeps): PendingHandler {
                 pageUrl(pending.id, { error: 'finish-no-account' })
             )
         }
+
         const redirect = await completeAuthorization(
             deps.auth,
             c,
             pending.oauthQuery,
             true
         )
+
         deps.store.connections.activate(pending.connectionId, deps.now())
         deps.store.pending.finish(pending, redirect)
+
         return c.redirect(redirect)
     }
 }
@@ -76,8 +86,13 @@ export function showConsent(deps: ConnectDeps): Handler {
     return async c => {
         const oauthQuery = signedQuery(c)
         const params = await verifiedQuery(deps.auth, oauthQuery)
-        if (!params) return sendExpired(c)
+
+        if (!params) {
+            return sendExpired(c)
+        }
+
         c.header('Cache-Control', 'no-store')
+
         return c.html(
             renderConsentPage(await clientIdentity(deps, c, params), oauthQuery)
         )
@@ -86,12 +101,15 @@ export function showConsent(deps: ConnectDeps): Handler {
 
 export function showPage(deps: ConnectDeps): PendingHandler {
     const { store, upstream } = deps
+
     return async (pending, c) => {
         const chosen = chosenHost(c)
         const app = chosen
             ? upstream.resolve(chosen.kind, chosen.host, pending.connectionId)
             : undefined
+
         c.header('Cache-Control', 'no-store')
+
         return c.html(
             renderConnectPage({
                 accounts: store.accounts.list(pending.connectionId),
@@ -133,7 +151,11 @@ export function showPage(deps: ConnectDeps): PendingHandler {
 export function signIn(deps: ConnectDeps): Handler {
     return async c => {
         const oauthQuery = signedQuery(c)
-        if (!(await verifiedQuery(deps.auth, oauthQuery))) return sendExpired(c)
+
+        if (!(await verifiedQuery(deps.auth, oauthQuery))) {
+            return sendExpired(c)
+        }
+
         return signInAnonymously(deps.auth, c, oauthQuery)
     }
 }
@@ -144,10 +166,15 @@ export function start(deps: ConnectDeps): Handler {
         const userId = await sessionUserId(deps.auth, c)
         const params = await verifiedQuery(deps.auth, oauthQuery)
         const clientId = params?.get('client_id')
-        if (!userId || !clientId) return sendExpired(c)
+
+        if (!userId || !clientId) {
+            return sendExpired(c)
+        }
+
         const connectionId = connectionIdFor(userId, clientId)
         const now = deps.now()
         const browserSecret = randomToken()
+
         deps.store.connections.ensure(connectionId, now)
         const pending = deps.store.pending.create(
             {
@@ -159,7 +186,9 @@ export function start(deps: ConnectDeps): Handler {
             now
         )
         const cookie = connectCookie(deps.baseUrl)
+
         setCookie(c, cookie.name, browserSecret, cookie.options)
+
         return c.redirect(pageUrl(pending.id))
     }
 }

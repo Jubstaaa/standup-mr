@@ -21,6 +21,7 @@ describe('extractErrors', () => {
             '2026-10-12T11:05:44.708272Z 00O+ ERROR: Job failed: exit code 1',
         ].join('\n')
         const lines = extractErrors(trace)
+
         expect(lines).toContain(
             "TypeError: Cannot read properties of undefined (reading 'currency')"
         )
@@ -29,6 +30,7 @@ describe('extractErrors', () => {
 
     it('strips ansi codes from the lines it keeps', () => {
         const coloured = `${ESC}[31merror: GET /packages/npm/@acme/ui-1.2.0.tgz - 404${ESC}[0m`
+
         expect(extractErrors(coloured)).toEqual([
             'error: GET /packages/npm/@acme/ui-1.2.0.tgz - 404',
         ])
@@ -37,11 +39,13 @@ describe('extractErrors', () => {
     it('strips section markers glued to the lines it keeps', () => {
         const marked =
             'section_start:1787644042:step_scripterror: npm ci failed'
+
         expect(extractErrors(marked)).toEqual(['npm ci failed'])
     })
 
     it('keeps the real error lines', () => {
         const errors = extractErrors(SAMPLE)
+
         expect(errors).toHaveLength(2)
         expect(errors.every(line => line.includes('404'))).toBe(true)
         expect(errors[0]).toContain('@acme/ui')
@@ -49,6 +53,7 @@ describe('extractErrors', () => {
 
     it('drops generic runner noise', () => {
         const errors = extractErrors(SAMPLE)
+
         expect(
             errors.some(line => line.includes('Job failed: exit status'))
         ).toBe(false)
@@ -66,6 +71,7 @@ describe('extractErrors', () => {
             { length: 20 },
             (_, n) => `error: failure ${n}`
         ).join('\n')
+
         expect(extractErrors(trace, 3)).toEqual([
             'error: failure 17',
             'error: failure 18',
@@ -83,6 +89,7 @@ describe('extractErrors', () => {
 
     it('truncates a very long line', () => {
         const long = `error: ${'x'.repeat(300)}`
+
         expect(extractErrors(long)[0]).toHaveLength(200)
     })
 })
@@ -90,12 +97,14 @@ describe('extractErrors', () => {
 describe('extractErrors on github actions logs', () => {
     it('strips the per-line timestamp prefix', () => {
         const log = '2026-08-28T09:12:03.1234567Z npm ERR! code E404\n'
+
         expect(extractErrors(log)).toEqual(['npm ERR! code E404'])
     })
 
     it('strips the error marker from the line it keeps', () => {
         const log =
             '2026-08-28T09:12:04.0000000Z ##[error]Process completed with exit code 1.\n'
+
         expect(extractErrors(log)).toEqual([
             'Process completed with exit code 1.',
         ])
@@ -103,6 +112,7 @@ describe('extractErrors on github actions logs', () => {
 
     it('drops group markers even when they mention an error', () => {
         const log = '2026-08-28T09:12:01.0000000Z ##[group]Run error check\n'
+
         expect(extractErrors(log)).toEqual([])
     })
 
@@ -117,6 +127,7 @@ describe('extractErrors on github actions logs', () => {
         ].join('\n')
 
         const errors = extractErrors(log)
+
         expect(errors).toHaveLength(3)
         expect(errors[0]).toBe('npm ERR! code E404')
         expect(errors.some(line => line.startsWith('##['))).toBe(false)
@@ -135,6 +146,7 @@ describe('extractErrors on github actions logs', () => {
         ].join('\n')
 
         const errors = extractErrors(log)
+
         expect(errors).toEqual([
             'npm ERR! code E404',
             'npm ERR! 404 Not Found - GET https://registry.example.com/@acme%2fui',

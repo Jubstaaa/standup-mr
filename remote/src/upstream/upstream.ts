@@ -46,6 +46,7 @@ export function appPath(kind: ProviderKind, host: string): string {
     const isBuiltIn =
         (kind === 'github' && host === GITHUB_HOST) ||
         (kind === 'gitlab' && host === GITLAB_HOST)
+
     return isBuiltIn ? kind : `${kind}/${host}`
 }
 
@@ -105,8 +106,13 @@ export function createUpstream(deps: UpstreamDeps) {
             const configured = builtIn.find(
                 app => app.kind === kind && app.host === host
             )
-            if (configured) return configured
+
+            if (configured) {
+                return configured
+            }
+
             const instance = deps.instances.get(connectionId, kind, host)
+
             return instance ? fromInstance(instance) : undefined
         },
     }
@@ -122,10 +128,13 @@ async function authorizationUrl(
         app.kind,
         app.host
     ).authorization_endpoint
+
     if (!endpoint) {
         throw new Error('The upstream has no authorization endpoint.')
     }
+
     const url = new URL(endpoint)
+
     url.search = new URLSearchParams({
         client_id: app.clientId,
         code_challenge: await oauth.calculatePKCECodeChallenge(codeVerifier),
@@ -135,11 +144,13 @@ async function authorizationUrl(
         state,
         ...(app.scopes.length ? { scope: app.scopes.join(' ') } : {}),
     }).toString()
+
     return url.href
 }
 
 function builtInApps(config: RemoteConfig): UpstreamApp[] {
     const apps: UpstreamApp[] = []
+
     if (config.github) {
         apps.push({
             host: GITHUB_HOST,
@@ -150,6 +161,7 @@ function builtInApps(config: RemoteConfig): UpstreamApp[] {
             ...config.github,
         })
     }
+
     if (config.gitlab) {
         apps.push({
             host: GITLAB_HOST,
@@ -160,6 +172,7 @@ function builtInApps(config: RemoteConfig): UpstreamApp[] {
             ...config.gitlab,
         })
     }
+
     return apps
 }
 
@@ -191,6 +204,7 @@ async function exchangeCode(
         codeVerifier,
         customFetch(deps)
     )
+
     return toUpstreamTokens(
         await oauth.processAuthorizationCodeResponse(as, client, response),
         now
@@ -226,6 +240,7 @@ async function refresh(
         refreshToken,
         customFetch(deps)
     )
+
     return toUpstreamTokens(
         await oauth.processRefreshTokenResponse(as, client, response),
         now

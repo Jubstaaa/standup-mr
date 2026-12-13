@@ -45,7 +45,11 @@ export class AccountRepository {
             })
             .returning()
             .all()
-        if (!saved) throw new Error('The account was not saved.')
+
+        if (!saved) {
+            throw new Error('The account was not saved.')
+        }
+
         return this.toAccount(saved)
     }
 
@@ -64,6 +68,7 @@ export class AccountRepository {
             )
             .returning({ id: accounts.id })
             .all()
+
         return claimed.length === 1
     }
 
@@ -73,6 +78,7 @@ export class AccountRepository {
             .from(accounts)
             .where(eq(accounts.id, accountId))
             .get()
+
         return row ? this.toAccount(row) : undefined
     }
 

@@ -13,25 +13,33 @@ export function streamedBody(
     const chunks = source[Symbol.asyncIterator]() as AsyncIterator<Buffer>
     let release: (() => void) | undefined
     let seen = 0
+
     const finish = () => {
         release?.()
         release = () => undefined
         source.destroy()
     }
+
     return new ReadableStream<Uint8Array>(
         {
             cancel: finish,
             async pull(controller) {
                 release ??= await takeSlot(limits.downloads)
+
                 try {
                     const result = await chunks.next()
+
                     if (result.done) {
                         finish()
                         controller.close()
+
                         return
                     }
+
                     const value = result.value
+
                     seen += value.byteLength
+
                     if (seen > limits.maxResponseBytes) {
                         finish()
                         controller.error(
@@ -39,8 +47,10 @@ export function streamedBody(
                                 `The host sent more than ${limits.maxResponseBytes} bytes.`
                             )
                         )
+
                         return
                     }
+
                     controller.enqueue(new Uint8Array(value))
                 } catch (error) {
                     finish()

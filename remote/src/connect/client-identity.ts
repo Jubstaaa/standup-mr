@@ -24,12 +24,18 @@ export function identifyClient(
         !isRecognized && IMPERSONATED_NAMES.test(claimed)
             ? UNKNOWN_CLIENT_NAME
             : claimed
+
     return { isRecognized, name, redirectHost: url.host || url.protocol }
 }
 
 function isRecognizedRedirect(url: URL): boolean {
-    if (KNOWN_CLIENT_SCHEMES.includes(url.protocol)) return true
+    if (KNOWN_CLIENT_SCHEMES.includes(url.protocol)) {
+        return true
+    }
 
-    if (LOOPBACK_HOSTS.includes(url.hostname)) return true
+    if (LOOPBACK_HOSTS.includes(url.hostname)) {
+        return true
+    }
+
     return KNOWN_CLIENT_REDIRECTS.includes(`${url.origin}${url.pathname}`)
 }

@@ -57,6 +57,7 @@ export class GitLabProvider implements Provider {
         const diagnosed = await pMap(red, mr => this.tryDiagnose(mr), {
             concurrency: REQUEST_CONCURRENCY,
         })
+
         return diagnosed.filter((row): row is Blocker => row !== null)
     }
 
@@ -79,6 +80,7 @@ export class GitLabProvider implements Provider {
         return raw
             .map(event => {
                 const push = event.push_data
+
                 return {
                     action: event.action_name,
                     at: localAt(event.created_at),
@@ -95,11 +97,13 @@ export class GitLabProvider implements Provider {
 
     async getIdentity(): Promise<Identity> {
         const me = await orNull(this.client.users.showCurrentUser())
+
         if (!me) {
             throw new Error(
                 `Could not reach ${this.host}. Check the host, the token, and network access.`
             )
         }
+
         return { id: me.id, username: me.username }
     }
 
@@ -113,9 +117,11 @@ export class GitLabProvider implements Provider {
         })
 
         markMissingPipelines(rows)
+
         for (const row of rows) {
             row.bucket = classify(row, today)
         }
+
         return rows
     }
 
@@ -133,6 +139,7 @@ export class GitLabProvider implements Provider {
             raw,
             async mr => {
                 const updated = localDay(mr.updated_at)
+
                 return {
                     approvedByMe: await this.approvedByMe(
                         mr.project_id,
@@ -161,8 +168,15 @@ export class GitLabProvider implements Provider {
             `${this.api}/projects/${projectId}/jobs/${jobId}/trace`,
             { headers: { authorization: `Bearer ${this.token}` } }
         )
-        if (response.ok) return await response.text()
-        if (response.status === 404) return ''
+
+        if (response.ok) {
+            return await response.text()
+        }
+
+        if (response.status === 404) {
+            return ''
+        }
+
         throw apiFailure(this.host, response.status, name =>
             response.headers.get(name)
         )
@@ -170,6 +184,7 @@ export class GitLabProvider implements Provider {
 
     async projectPath(projectId: number): Promise<string> {
         const project = await orNull(this.client.projects.show(projectId))
+
         return project?.path_with_namespace ?? String(projectId)
     }
 
@@ -183,6 +198,7 @@ export class GitLabProvider implements Provider {
                 mergerequestIId: iid,
             })
         )
+
         return (approvals?.approved_by ?? []).some(
             entry => entry.user.id === uid
         )
@@ -201,6 +217,7 @@ export class GitLabProvider implements Provider {
             const notes = ((discussion.notes ?? []) as RawNote[]).filter(
                 n => !n.system
             )
+
             return (
                 notes.length > 0 && notes.some(n => n.resolvable && !n.resolved)
             )
@@ -211,6 +228,7 @@ export class GitLabProvider implements Provider {
         if (mr.pipelineId === null) {
             throw new ApiError(`merge request !${mr.iid} has no pipeline`)
         }
+
         const jobs =
             (await orNull(
                 this.client.jobs.all(mr.projectId, {
@@ -221,6 +239,7 @@ export class GitLabProvider implements Provider {
                 })
             )) ?? []
         const job = jobs.find(j => j.status === 'failed')
+
         if (!job) {
             throw new ApiError(
                 `no failed job found in pipeline ${mr.pipelineId}`
@@ -228,6 +247,7 @@ export class GitLabProvider implements Provider {
         }
 
         const trace = await this.getText(mr.projectId, job.id)
+
         return {
             errors: extractErrors(trace),
             job: job.name,
@@ -246,6 +266,7 @@ export class GitLabProvider implements Provider {
         const rows = await orNull(
             this.client.mergeRequests.all({ ...filter, ...PAGES })
         )
+
         return rows ?? []
     }
 
@@ -283,7 +304,10 @@ export class GitLabProvider implements Provider {
         try {
             return await this.diagnose(mr)
         } catch (cause) {
-            if (degradable(cause)) return undiagnosed(mr, cause)
+            if (degradable(cause)) {
+                return undiagnosed(mr, cause)
+            }
+
             throw cause
         }
     }

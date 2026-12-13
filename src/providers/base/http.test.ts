@@ -20,6 +20,7 @@ function failure(
     host = 'h'
 ): ApiError {
     const read = new Headers(headers)
+
     return apiFailure(host, status, name => read.get(name))
 }
 
@@ -81,6 +82,7 @@ describe('apiFailure', () => {
 
     it('keeps the status of any other failure', () => {
         const error = failure(500)
+
         expect(error).toBeInstanceOf(ApiError)
         expect(error.status).toBe(500)
         expect(error.message).toMatch(/500/)
@@ -102,6 +104,7 @@ describe('orNull', () => {
 describe('unreachable', () => {
     it('names the host and keeps the cause text', () => {
         const error = unreachable('gitlab.example.com', new Error('offline'))
+
         expect(error).toBeInstanceOf(ApiError)
         expect(error.message).toMatch(/gitlab\.example\.com/)
         expect(error.message).toMatch(/offline/)
@@ -114,15 +117,22 @@ describe('retryingFetch', () => {
         fetchImpl: FetchLike
     } {
         let index = 0
+
         const fetchImpl: FetchLike = async () => {
             const next = responses[Math.min(index, responses.length - 1)]!
+
             index += 1
-            if (next instanceof Error) throw next
+
+            if (next instanceof Error) {
+                throw next
+            }
+
             return new Response('', {
                 headers: next.headers,
                 status: next.status,
             })
         }
+
         return { calls: () => index, fetchImpl }
     }
 
@@ -134,12 +144,14 @@ describe('retryingFetch', () => {
 
     it('returns a first-try success without retrying', async () => {
         const { calls, fetchImpl } = counter([response(200)])
+
         expect((await send(fetchImpl)).status).toBe(200)
         expect(calls()).toBe(1)
     })
 
     it('retries a 503 and returns the success that follows', async () => {
         const { calls, fetchImpl } = counter([response(503), response(200)])
+
         expect((await send(fetchImpl)).status).toBe(200)
         expect(calls()).toBe(2)
     })
@@ -149,24 +161,28 @@ describe('retryingFetch', () => {
             new Error('socket hang up'),
             response(200),
         ])
+
         expect((await send(fetchImpl)).status).toBe(200)
         expect(calls()).toBe(2)
     })
 
     it('gives the 5xx back once the attempts run out, so the caller still fails', async () => {
         const { calls, fetchImpl } = counter([response(503)])
+
         expect((await send(fetchImpl)).status).toBe(503)
         expect(calls()).toBe(RETRY_ATTEMPTS)
     })
 
     it('rethrows once a thrown error survives every attempt', async () => {
         const { calls, fetchImpl } = counter([new Error('offline')])
+
         await expect(send(fetchImpl)).rejects.toThrow(/offline/)
         expect(calls()).toBe(RETRY_ATTEMPTS)
     })
 
     it('does not retry a 401, so a bad token still fails on the first call', async () => {
         const { calls, fetchImpl } = counter([response(401)])
+
         expect((await send(fetchImpl)).status).toBe(401)
         expect(calls()).toBe(1)
     })
@@ -175,12 +191,14 @@ describe('retryingFetch', () => {
         const { calls, fetchImpl } = counter([
             response(429, { 'ratelimit-remaining': '0' }),
         ])
+
         expect((await send(fetchImpl)).status).toBe(429)
         expect(calls()).toBe(1)
     })
 
     it('does not retry a 404, which callers read as an absent resource', async () => {
         const { calls, fetchImpl } = counter([response(404)])
+
         expect((await send(fetchImpl)).status).toBe(404)
         expect(calls()).toBe(1)
     })
@@ -188,6 +206,7 @@ describe('retryingFetch', () => {
     it('backs off between attempts instead of hammering the host', async () => {
         const waits: number[] = []
         const { fetchImpl } = counter([response(503)])
+
         await retryingFetch(fetchImpl, {
             ...RETRY_DELAYS,
             onFailedAttempt: (context: RetryContext) => {
@@ -200,12 +219,16 @@ describe('retryingFetch', () => {
     it('passes the init through on every attempt', async () => {
         const seen: (RequestInit | undefined)[] = []
         let index = 0
+
         const fetchImpl: FetchLike = async (_url, init) => {
             seen.push(init)
             index += 1
+
             return response(index === 1 ? 503 : 200)
         }
+
         const init = { headers: { authorization: 'Bearer t' } }
+
         await retryingFetch(fetchImpl, NO_WAIT)('https://h/x', init)
         expect(seen).toEqual([init, init])
     })
@@ -217,6 +240,7 @@ describe('timedFetch', () => {
             fetch: () => new Promise<Response>(() => {}),
             port: 0,
         })
+
         try {
             await expect(
                 timedFetch(50)(`http://127.0.0.1:${server.port}/`)
@@ -228,11 +252,15 @@ describe('timedFetch', () => {
 
     it('keeps a signal the caller already passed', async () => {
         let seen: AbortSignal | null | undefined
+
         const base: FetchLike = async (_url, init) => {
             seen = init?.signal
+
             return response(200)
         }
+
         const controller = new AbortController()
+
         await timedFetch(50, base)('https://h/x', {
             signal: controller.signal,
         })
@@ -241,10 +269,13 @@ describe('timedFetch', () => {
 
     it('adds a timeout signal and keeps the rest of the init', async () => {
         let seen: RequestInit | undefined
+
         const base: FetchLike = async (_url, init) => {
             seen = init
+
             return response(200)
         }
+
         await timedFetch(50, base)('https://h/x', { method: 'POST' })
         expect(seen?.method).toBe('POST')
         expect(seen?.signal).toBeInstanceOf(AbortSignal)

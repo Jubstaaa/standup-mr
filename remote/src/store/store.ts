@@ -64,6 +64,7 @@ export class Store {
                 'Database schema version is behind the latest migration.'
             )
         }
+
         for (const table of TABLES) {
             this.db.select().from(table).limit(1).get()
         }

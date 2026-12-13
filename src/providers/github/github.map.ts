@@ -24,15 +24,20 @@ export function mapEvent(raw: RawEvent): ActivityEvent {
 
 export function repoFromUrl(repositoryUrl: string): string {
     const match = /\/repos\/([^/]+\/[^/]+)/.exec(repositoryUrl)
+
     return match?.[1] ?? ''
 }
 
 function actionFor(type: string, payload: NonNullable<RawEvent['payload']>) {
-    if (type === 'PullRequestEvent') return payload.action ?? 'updated'
+    if (type === 'PullRequestEvent') {
+        return payload.action ?? 'updated'
+    }
+
     return EVENT_ACTIONS[type] ?? type.replace(/Event$/, '').toLowerCase()
 }
 
 function lastCommitTitle(commits: RawCommit[]): string {
     const message = commits.at(-1)?.message ?? ''
+
     return message.split('\n')[0] ?? ''
 }

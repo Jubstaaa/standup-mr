@@ -216,6 +216,7 @@ describe('toChatDigest', () => {
                 },
             ],
         })
+
         expect(older).toContain('**Wednesday, 7 October (5 days ago)**')
     })
 
@@ -227,6 +228,7 @@ describe('toChatDigest', () => {
             previousDays: [],
             reviewPendingCount: 0,
         })
+
         expect(quiet).toBe(
             '**Standup — Monday, 12 October** · ilker.balcilar\n'
         )

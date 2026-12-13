@@ -150,6 +150,7 @@ function standupPrompt(args: { account?: string | undefined }) {
     const which = account
         ? ` Read the ${account} account (pass it as provider or host).`
         : ''
+
     return {
         messages: [
             {

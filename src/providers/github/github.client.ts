@@ -32,6 +32,7 @@ export function createGitHubClient(
         log: SILENT,
         request: { fetch: cappedJsonFetch(retryingFetch(fetchImpl), host) },
     })
+
     client.hook.before('request', options => {
         options.headers.accept = 'application/vnd.github+json'
         options.headers['x-github-api-version'] = API_VERSION
@@ -39,15 +40,24 @@ export function createGitHubClient(
     client.hook.error('request', error => {
         throw toApiError(error, host)
     })
+
     return client
 }
 
 function toApiError(error: unknown, host: string): unknown {
-    if (!(error instanceof RequestError)) return error
-    if (error.cause instanceof ApiError) return error.cause
+    if (!(error instanceof RequestError)) {
+        return error
+    }
+
+    if (error.cause instanceof ApiError) {
+        return error.cause
+    }
+
     const headers = error.response?.headers ?? {}
+
     return apiFailure(host, error.status, name => {
         const value = headers[name]
+
         return value === undefined ? undefined : String(value)
     })
 }

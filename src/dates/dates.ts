@@ -13,6 +13,7 @@ export function label(day: Date, lang = 'en'): string {
     }).formatToParts(day)
     const part = (type: Intl.DateTimeFormatPartTypes) =>
         parts.find(p => p.type === type)?.value ?? ''
+
     return locale === 'tr'
         ? `${part('day')} ${part('month')} ${part('weekday')}`
         : `${part('weekday')}, ${part('day')} ${part('month')}`
@@ -41,7 +42,10 @@ export function previousActiveDays(
 ): { date: string; gapDays: number }[] {
     const cutoff = isoDay(today)
     const past = [...eventDates].filter(day => day < cutoff).sort()
-    if (past.length === 0) return []
+
+    if (past.length === 0) {
+        return []
+    }
 
     const anchor = past.findLast(day => isWeekday(day)) ?? past[0] ?? cutoff
 
@@ -59,5 +63,6 @@ export function previousActiveDays(
 
 function isWeekday(day: string): boolean {
     const weekday = new Date(`${day}T00:00:00`).getDay()
+
     return weekday >= 1 && weekday <= 5
 }

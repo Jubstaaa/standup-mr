@@ -66,9 +66,13 @@ const EXPECTED_RUNTIME_API = {
 }
 
 function shapeOf(value: unknown): string {
-    if (typeof value !== 'function') return typeof value
+    if (typeof value !== 'function') {
+        return typeof value
+    }
+
     const source = Function.prototype.toString.call(value)
     const kind = /^class[\s{]/.test(source) ? 'class' : 'function'
+
     return `${kind}/${value.length}`
 }
 
@@ -79,6 +83,7 @@ describe('package entry point', () => {
                 .sort()
                 .map(name => [name, shapeOf(api[name as keyof typeof api])])
         )
+
         expect(actual).toEqual(EXPECTED_RUNTIME_API)
     })
 
@@ -103,6 +108,7 @@ describe('package entry point', () => {
             StandupReport,
         ]
         const count: PublicTypes['length'] = 13
+
         expect(count).toBe(13)
     })
 })

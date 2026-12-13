@@ -11,6 +11,7 @@ function captureSignals() {
         .mockImplementation(
             async (_url: Request | string | URL, init?: RequestInit) => {
                 signals.push(init?.signal)
+
                 return new Response(
                     JSON.stringify({ id: 1, login: 'me', username: 'me' }),
                     {
@@ -19,15 +20,18 @@ function captureSignals() {
                 )
             }
         )
+
     return { signals, spy }
 }
 
 describe('default transport', () => {
     let restore: (() => void) | undefined
+
     afterEach(() => restore?.())
 
     it('times out GitHub API calls', async () => {
         const { signals, spy } = captureSignals()
+
         restore = () => spy.mockRestore()
         await new GitHubProvider('github.com', 'tok').getIdentity()
         expect(signals[0]).toBeInstanceOf(AbortSignal)
@@ -35,6 +39,7 @@ describe('default transport', () => {
 
     it('times out GitLab API calls', async () => {
         const { signals, spy } = captureSignals()
+
         restore = () => spy.mockRestore()
         await new GitLabProvider('gitlab.com', 'tok').getIdentity()
         expect(signals[0]).toBeInstanceOf(AbortSignal)
@@ -42,6 +47,7 @@ describe('default transport', () => {
 
     it('times out webhook posts', async () => {
         const { signals, spy } = captureSignals()
+
         restore = () => spy.mockRestore()
         await postWebhook('https://hooks.slack.com/services/x', 'hi')
         expect(signals[0]).toBeInstanceOf(AbortSignal)

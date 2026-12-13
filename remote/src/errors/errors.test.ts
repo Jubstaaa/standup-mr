@@ -9,6 +9,7 @@ describe('errorDetail', () => {
                 cause: 'SQLITE_ERROR',
             }),
         })
+
         expect(errorDetail(error)).toBe(
             'Schema migration 2 failed <- no such table: instances <- SQLITE_ERROR'
         )
@@ -16,6 +17,7 @@ describe('errorDetail', () => {
 
     test('stops on a cause that points back at itself', () => {
         const error = new Error('loop')
+
         error.cause = error
         expect(errorDetail(error)).toBe('loop')
     })

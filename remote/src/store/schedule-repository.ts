@@ -24,6 +24,7 @@ export class ScheduleRepository {
             )
             .returning({ connectionId: schedules.connectionId })
             .all()
+
         return claimed.length === 1
     }
 
@@ -96,6 +97,7 @@ export class ScheduleRepository {
             time: settings.time,
             timezone: settings.timezone,
         }
+
         this.db
             .insert(schedules)
             .values({ ...values, connectionId })

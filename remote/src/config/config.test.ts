@@ -11,6 +11,7 @@ const valid = {
 describe('loadConfig', () => {
     test('applies defaults and leaves unset apps out', () => {
         const config = loadConfig(valid)
+
         expect(config.port).toBe(3000)
         expect(config.databasePath).toBe('/data/standup.db')
         expect(config.github).toBeUndefined()

@@ -85,6 +85,7 @@ export async function runStandupTool(
         lang: args.lang,
         provider: args.provider,
     })
+
     return text(JSON.stringify(report))
 }
 
@@ -129,6 +130,7 @@ export async function runPostTool(
     const post = deps.post ?? postWebhook
 
     const url = env[WEBHOOK_URL_ENV]
+
     if (!url) {
         return failure(
             `No webhook configured. Set ${WEBHOOK_URL_ENV} to the Slack or Discord ` +
@@ -137,6 +139,7 @@ export async function runPostTool(
     }
 
     const kind = args.kind ?? inferWebhookKind(url)
+
     if (!kind) {
         return failure(
             `Could not tell from the ${WEBHOOK_URL_ENV} host whether this is a Slack or a ` +
@@ -148,6 +151,7 @@ export async function runPostTool(
         await post(url, args.text, kind)
     } catch (cause) {
         const detail = cause instanceof Error ? cause.message : String(cause)
+
         return failure(`The ${kind} webhook did not accept the note: ${detail}`)
     }
 

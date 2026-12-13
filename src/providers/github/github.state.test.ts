@@ -32,6 +32,7 @@ describe('normalizeChecks', () => {
 
     it('reports failed and keeps the failing check id', () => {
         const runs = [check(), check({ conclusion: 'failure', id: 42 })]
+
         expect(normalizeChecks(runs)).toEqual({
             pipeline: 'failed',
             pipelineId: 42,
@@ -61,6 +62,7 @@ describe('normalizeChecks', () => {
             check(),
             check({ conclusion: null, id: 2, status: 'in_progress' }),
         ]
+
         expect(normalizeChecks(runs)).toEqual({
             pipeline: 'running',
             pipelineId: null,
@@ -72,11 +74,13 @@ describe('normalizeChecks', () => {
             check({ conclusion: null, id: 2, status: 'in_progress' }),
             check({ conclusion: 'failure', id: 3 }),
         ]
+
         expect(normalizeChecks(runs).pipeline).toBe('failed')
     })
 
     it('reports canceled when nothing failed but something was cancelled', () => {
         const runs = [check(), check({ conclusion: 'cancelled', id: 2 })]
+
         expect(normalizeChecks(runs)).toEqual({
             pipeline: 'canceled',
             pipelineId: null,
@@ -89,6 +93,7 @@ describe('normalizeChecks', () => {
             check({ conclusion: 'neutral', id: 2 }),
             check({ conclusion: 'skipped', id: 3 }),
         ]
+
         expect(normalizeChecks(runs)).toEqual({
             pipeline: 'success',
             pipelineId: null,
@@ -108,6 +113,7 @@ describe('countChangesRequested', () => {
             review('a', 'CHANGES_REQUESTED'),
             review('a', 'APPROVED'),
         ]
+
         expect(countChangesRequested(reviews)).toBe(0)
     })
 
@@ -116,6 +122,7 @@ describe('countChangesRequested', () => {
             review('a', 'CHANGES_REQUESTED'),
             review('a', 'COMMENTED'),
         ]
+
         expect(countChangesRequested(reviews)).toBe(1)
     })
 
@@ -128,6 +135,7 @@ describe('countChangesRequested', () => {
             review('a', 'CHANGES_REQUESTED'),
             review('b', 'CHANGES_REQUESTED'),
         ]
+
         expect(countChangesRequested(reviews)).toBe(2)
     })
 
@@ -146,6 +154,7 @@ describe('approvedBy', () => {
             review('me', 'APPROVED'),
             review('me', 'CHANGES_REQUESTED'),
         ]
+
         expect(approvedBy(reviews, 'me')).toBe(false)
     })
 

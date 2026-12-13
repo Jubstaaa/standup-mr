@@ -23,7 +23,11 @@ export class InstanceRepository {
             .from(connectionInstances)
             .where(matching(connectionId, kind, host))
             .get()
-        if (!row) return undefined
+
+        if (!row) {
+            return undefined
+        }
+
         return {
             clientId: row.clientId,
             clientSecret: open(this.key, row.clientSecret),
@@ -80,6 +84,7 @@ export class InstanceRepository {
             })
             .returning({ host: connectionInstances.host })
             .all()
+
         return saved.length > 0
     }
 }

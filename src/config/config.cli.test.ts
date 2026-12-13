@@ -10,6 +10,7 @@ let savedPath: string | undefined
 
 function fakeCli(name: string, script: string): void {
     const file = join(bin, name)
+
     writeFileSync(file, `#!/bin/sh\n${script}\n`)
     chmodSync(file, 0o755)
 }

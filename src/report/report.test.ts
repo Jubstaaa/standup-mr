@@ -104,11 +104,13 @@ describe('buildReport', () => {
 
     it('reports an empty list when there is no history', async () => {
         const report = await buildReport(fakeProvider(), TODAY)
+
         expect(report.previousDays).toEqual([])
     })
 
     it('carries the user and today label', async () => {
         const report = await buildReport(fakeProvider(), TODAY)
+
         expect(report.user).toBe('dev')
         expect(report.today).toEqual({
             date: '2026-08-28',
@@ -118,6 +120,7 @@ describe('buildReport', () => {
 
     it('carries the provider kind into the report', async () => {
         const report = await buildReport(fakeProvider(), TODAY)
+
         expect(report.provider).toBe('gitlab')
     })
 
@@ -127,6 +130,7 @@ describe('buildReport', () => {
             ...fakeProvider(),
             getReviews: async (identity: Identity) => {
                 seen = identity
+
                 return []
             },
         }

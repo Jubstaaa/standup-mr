@@ -13,7 +13,11 @@ export type Form = Record<string, unknown>
 
 export function chosenHost(c: Context): AppRoute | undefined {
     const kind = query(c, 'provider')
-    if (!isProviderKind(kind) || !query(c, 'host')) return undefined
+
+    if (!isProviderKind(kind) || !query(c, 'host')) {
+        return undefined
+    }
+
     try {
         return { host: normalizeHost(query(c, 'host')), kind }
     } catch {
@@ -27,12 +31,14 @@ export function defaultHost(kind: ProviderKind): string {
 
 export function field(form: Form, name: string): string {
     const value = form[name]
+
     return typeof value === 'string' ? value.trim() : ''
 }
 
 export function fieldList(form: Form, name: string): string[] {
     const value = form[name]
     const values = Array.isArray(value) ? value : [value]
+
     return values.filter((item): item is string => typeof item === 'string')
 }
 
@@ -50,6 +56,10 @@ export async function readForm(c: Context): Promise<Form> {
 
 export function routeApp(c: Context): AppRoute | undefined {
     const kind = c.req.param('kind')
-    if (!isProviderKind(kind)) return undefined
+
+    if (!isProviderKind(kind)) {
+        return undefined
+    }
+
     return { host: c.req.param('host') ?? defaultHost(kind), kind }
 }

@@ -37,6 +37,7 @@ describe('getEvents', () => {
         )
 
         const rows = await gh.getEvents(new Date(2026, 7, 21))
+
         expect(rows).toHaveLength(2)
         expect(rows[0]!.action).toBe('pushed to')
         expect(rows[1]!.action).toBe('opened')
@@ -80,8 +81,10 @@ describe('getEvents', () => {
     it('reports the warning as data and leaves stderr alone', async () => {
         const written: string[] = []
         const original = process.stderr.write
+
         process.stderr.write = (chunk: unknown) => {
             written.push(String(chunk))
+
             return true
         }
 
@@ -94,6 +97,7 @@ describe('getEvents', () => {
                     '/users/dev/events': [],
                 })
             )
+
             await gh.getEvents(new Date(2026, 7, 21))
         } finally {
             process.stderr.write = original
@@ -110,19 +114,24 @@ describe('getEvents', () => {
             repo: { name: 'acme/web' },
             type: 'PushEvent',
         }))
+
         const fetchImpl: FetchLike = async (url: string) => {
             if (new URL(url).pathname === '/user') {
                 return new Response(JSON.stringify({ id: 1, login: 'dev' }), {
                     status: 200,
                 })
             }
+
             pages.push(url)
             const next = new URL(url)
+
             next.searchParams.set('page', String(pages.length + 1))
+
             return Response.json(full, {
                 headers: { link: `<${next.href}>; rel="next"` },
             })
         }
+
         const gh = new GitHubProvider('github.com', 't', fetchImpl)
 
         await gh.getEvents(new Date(2026, 7, 21))
@@ -180,6 +189,7 @@ describe('getMyMrs', () => {
         )
 
         const [row] = await gh.getMyMrs(TODAY)
+
         expect(row).toMatchObject({
             branch: 'feat/stories',
             bucket: 'blocked',
@@ -239,6 +249,7 @@ describe('getMyMrs', () => {
         )
 
         const [row] = await gh.getMyMrs(TODAY)
+
         expect(row).toMatchObject({
             bucket: 'blocked',
             pipeline: 'canceled',
@@ -247,21 +258,26 @@ describe('getMyMrs', () => {
 
     it('searches for open pull requests authored by the login', async () => {
         const urls: string[] = []
+
         const fetchImpl: FetchLike = async (url: string) => {
             urls.push(url)
+
             if (url.includes('/user')) {
                 return new Response(JSON.stringify({ id: 1, login: 'dev' }), {
                     status: 200,
                 })
             }
+
             return new Response(JSON.stringify({ items: [], total_count: 0 }), {
                 status: 200,
             })
         }
+
         const gh = new GitHubProvider('github.com', 't', fetchImpl)
 
         await gh.getMyMrs(TODAY)
         const search = urls.find(url => url.includes('search/issues'))!
+
         expect(decodeURIComponent(search).replaceAll('+', ' ')).toContain(
             'is:pr is:open author:dev archived:false'
         )
@@ -329,6 +345,7 @@ describe('getMyMrs', () => {
         )
 
         const rows = await gh.getMyMrs(TODAY)
+
         expect(rows.find(row => row.iid === 1)!.pipelineMissing).toBe(false)
         expect(rows.find(row => row.iid === 2)!.pipelineMissing).toBe(true)
     })
@@ -340,6 +357,7 @@ describe('getMyMrs', () => {
                     status: 200,
                 })
             }
+
             if (url.includes('search/issues')) {
                 return new Response(
                     JSON.stringify({
@@ -366,15 +384,19 @@ describe('getMyMrs', () => {
                     { status: 200 }
                 )
             }
+
             if (url.includes('/repos/acme/web/pulls/3/reviews')) {
                 return new Response('[]', { status: 200 })
             }
+
             if (url.includes('/repos/acme/web/pulls/3')) {
                 return new Response(null, { status: 404 })
             }
+
             if (url.includes('/repos/acme/web/pulls/4/reviews')) {
                 return new Response('[]', { status: 200 })
             }
+
             if (url.includes('/repos/acme/web/pulls/4')) {
                 return new Response(
                     JSON.stringify({
@@ -389,16 +411,20 @@ describe('getMyMrs', () => {
                     { status: 200 }
                 )
             }
+
             if (url.includes('/commits/sha4/check-runs')) {
                 return new Response(JSON.stringify({ check_runs: [] }), {
                     status: 200,
                 })
             }
+
             return new Response('[]', { status: 200 })
         }
+
         const gh = new GitHubProvider('github.com', 't', fetchImpl)
 
         const rows = await gh.getMyMrs(TODAY)
+
         expect(rows).toHaveLength(1)
         expect(rows[0]!.iid).toBe(4)
     })
@@ -431,6 +457,7 @@ describe('getReviews', () => {
         )
 
         const [row] = await gh.getReviews(me, TODAY)
+
         expect(row).toMatchObject({
             approvedByMe: true,
             author: 'teammate',
@@ -443,16 +470,20 @@ describe('getReviews', () => {
 
     it('searches for pull requests that requested my review', async () => {
         const urls: string[] = []
+
         const fetchImpl: FetchLike = async (url: string) => {
             urls.push(url)
+
             return new Response(JSON.stringify({ items: [], total_count: 0 }), {
                 status: 200,
             })
         }
+
         const gh = new GitHubProvider('github.com', 't', fetchImpl)
 
         await gh.getReviews(me, TODAY)
         const query = decodeURIComponent(urls[0]!).replaceAll('+', ' ')
+
         expect(query).toContain('is:pr is:open review-requested:dev')
     })
 
@@ -480,6 +511,7 @@ describe('getReviews', () => {
         )
 
         const [row] = await gh.getReviews(me, TODAY)
+
         expect(row).toMatchObject({ approvedByMe: false, fresh: false })
     })
 
@@ -516,6 +548,7 @@ describe('getReviews', () => {
         )
 
         const rows = await gh.getReviews(me, TODAY)
+
         expect(rows.map(row => row.iid)).toEqual([2, 1])
     })
 })

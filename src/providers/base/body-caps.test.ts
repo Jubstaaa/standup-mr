@@ -17,6 +17,7 @@ async function readJson(
 ): Promise<unknown> {
     const fetchJson = cappedJsonFetch(async () => response, 'h', maxBytes)
     const capped = await fetchJson('https://h/api/v4/events')
+
     return capped.status === 200 ? await capped.json() : null
 }
 
@@ -27,9 +28,11 @@ function streamed(text: string, init: ResponseInit = {}): Response {
             for (let at = 0; at < bytes.length; at += 4096) {
                 controller.enqueue(bytes.subarray(at, at + 4096))
             }
+
             controller.close()
         },
     })
+
     return new Response(body, { status: 200, ...init })
 }
 
@@ -56,6 +59,7 @@ describe('cappedJsonFetch', () => {
 
     it('refuses a body over the cap instead of buffering it', async () => {
         const body = JSON.stringify({ blob: 'x'.repeat(5000) })
+
         await expect(readJson(streamed(body), 1000)).rejects.toThrow(
             /h sent more than 1000 bytes for \/api\/v4\/events/
         )
@@ -94,6 +98,7 @@ describe('cappedJsonFetch', () => {
             'h'
         )
         const answer = await fetchJson('https://h/api/v4/user')
+
         expect(answer.status).toBe(404)
         expect(answer.url).toBe('https://h/api/v4/user')
     })
@@ -108,6 +113,7 @@ describe('cappedJsonFetch', () => {
         const error = await readJson(new Response(body)).catch(
             (caught: unknown) => caught
         )
+
         expect(error).toBeInstanceOf(ApiError)
         expect(String(error)).toMatch(/Could not reach h: socket hang up/)
     })
@@ -129,6 +135,7 @@ describe('tailTextFetch', () => {
             async () => new Response(null, { status: 404 }),
             'h'
         )
+
         expect((await fetchLog('https://h/log')).status).toBe(404)
     })
 })
@@ -172,13 +179,17 @@ function pulledOnDemand(total: number, chunk = 64 * 1024) {
                 cancelled = true
             },
             pull(controller) {
-                if (produced >= total) return controller.close()
+                if (produced >= total) {
+                    return controller.close()
+                }
+
                 produced += chunk
                 controller.enqueue(new Uint8Array(chunk).fill(0x78))
             },
         },
         { highWaterMark: 0 }
     )
+
     return {
         cancelled: () => cancelled,
         produced: () => produced,

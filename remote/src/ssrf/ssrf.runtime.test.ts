@@ -31,16 +31,21 @@ const GUARD_MESSAGE = /private or reserved address/
 
 function countingLookup(resolve: (call: number) => string) {
     let calls = 0
+
     const lookup: Lookup = (_host, options, callback) => {
         calls += 1
         const address = resolve(calls)
         const family = address.includes(':') ? 6 : 4
+
         if (options.all) {
             callback(null, [{ address, family }] satisfies LookupAddress[])
+
             return
         }
+
         callback(null, address, family)
     }
+
     return { calls: () => calls, lookup }
 }
 
@@ -51,12 +56,14 @@ async function listen(handler: RequestListener): Promise<Probe> {
         requests += 1
         handler(incoming, response)
     })
+
     server.on('connection', () => {
         connections += 1
     })
     await new Promise<void>(resolve => {
         server.listen(0, '127.0.0.1', resolve)
     })
+
     return {
         close: () =>
             new Promise<void>(resolve => {
@@ -139,12 +146,14 @@ describe('the SSRF guard hooks in the real runtime', () => {
 
         test('rejects a mixed public and private answer and never connects', async () => {
             target.reset()
+
             const mixed: Lookup = (_host, _options, callback) => {
                 callback(null, [
                     { address: '8.8.8.8', family: 4 },
                     { address: '127.0.0.1', family: 4 },
                 ])
             }
+
             const lookup = createGuardedLookup(NO_BLOCKED, mixed)
 
             await expect(

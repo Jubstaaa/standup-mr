@@ -49,6 +49,7 @@ describe('markMissingPipelines', () => {
             mr({ pipeline: null, project: 'acme/web' }),
             mr({ pipeline: 'success', project: 'acme/web' }),
         ]
+
         markMissingPipelines(rows)
         expect(rows[0]).toMatchObject({ pipelineMissing: true })
         expect(rows[1]).toMatchObject({ pipelineMissing: false })
@@ -59,6 +60,7 @@ describe('markMissingPipelines', () => {
             mr({ pipeline: null, project: 'acme/docs' }),
             mr({ pipeline: null, project: 'acme/docs' }),
         ]
+
         markMissingPipelines(rows)
         expect(
             rows.every(
@@ -74,12 +76,14 @@ describe('markMissingPipelines', () => {
             mr({ pipeline: null, project: 'acme/docs' }),
             mr({ pipeline: 'success', project: 'acme/web' }),
         ]
+
         markMissingPipelines(rows)
         expect(rows[0]).toMatchObject({ pipelineMissing: false })
     })
 
     it('returns nothing and mutates in place', () => {
         const rows = [mr({ pipeline: null })]
+
         expect(markMissingPipelines(rows)).toBeUndefined()
         expect(rows[0]).toHaveProperty('pipelineMissing')
     })

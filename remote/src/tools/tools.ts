@@ -64,7 +64,11 @@ export async function runRemotePost(
     context: ToolContext
 ): Promise<ToolResult> {
     const webhook = context.store.connections.getWebhook(context.connectionId)
-    if (!webhook) return failure(NO_WEBHOOK_MESSAGE)
+
+    if (!webhook) {
+        return failure(NO_WEBHOOK_MESSAGE)
+    }
+
     try {
         await postWebhook(
             webhook.url,
@@ -77,6 +81,7 @@ export async function runRemotePost(
             `The ${webhook.kind} webhook did not accept the note: ${errorMessage(error)}`
         )
     }
+
     return text(`Posted the note to the saved ${webhook.kind} webhook.`)
 }
 
@@ -90,6 +95,7 @@ export async function runRemoteStandup(
 ): Promise<ToolResult> {
     try {
         const now = context.now()
+
         context.store.connections.touch(context.connectionId, now)
         const account = pickAccount(
             context.store.accounts.list(context.connectionId),
@@ -105,6 +111,7 @@ export async function runRemoteStandup(
                 context.fetchImpl
             ),
         })
+
         return text(JSON.stringify(report))
     } catch (error) {
         return failure(errorMessage(error))

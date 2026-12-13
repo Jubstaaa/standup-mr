@@ -84,6 +84,7 @@ export function describeSchedule(settings: ScheduleSettings): string {
             : settings.days === EVERY_DAY
               ? 'every day'
               : `on ${named}`
+
     return `Posts ${days} at ${settings.time} ${settings.timezone}`
 }
 
@@ -93,26 +94,34 @@ export function nextRunAt(settings: ScheduleSettings, after: number): number {
         timezone: settings.timezone,
     })
     const next = cron.nextRun(new Date(after))
-    if (!next)
+
+    if (!next) {
         throw new ScheduleError('The schedule never runs.', 'schedule-never')
+    }
+
     return next.getTime()
 }
 
 export function parseSchedule(form: ScheduleForm): ScheduleSettings {
     const parsed = scheduleForm.safeParse(form)
+
     if (!parsed.success) {
         const [issue] = parsed.error.issues
+
         throw new ScheduleError(
             issue?.message ?? 'The schedule is invalid.',
             FIELD_CODES[String(issue?.path[0])] ?? 'schedule-invalid'
         )
     }
+
     const { days, time, timezone } = parsed.data
+
     return { days: [...new Set(days)].sort().join(','), time, timezone }
 }
 
 function accountLabel(accounts: Account[], index: number): string {
     const account = accounts[index]
+
     return account ? describeAccount(account) : 'an account'
 }
 
@@ -139,10 +148,14 @@ export async function runDueSchedules(
     stopping: AbortSignal = new AbortController().signal
 ): Promise<void> {
     const limit = pLimit(SCHEDULE_CONCURRENCY)
+
     await Promise.all(
         deps.store.schedules.listDue(deps.now()).map(schedule =>
             limit(async () => {
-                if (stopping.aborted) return
+                if (stopping.aborted) {
+                    return
+                }
+
                 try {
                     await runSchedule(deps, schedule, stopping)
                 } catch (error) {
@@ -161,10 +174,15 @@ export async function sendDigest(
     connectionId: string
 ): Promise<null | string> {
     const webhook = deps.store.connections.getWebhook(connectionId)
-    if (!webhook)
+
+    if (!webhook) {
         throw new ScheduleError('No webhook is saved.', 'schedule-no-webhook')
+    }
+
     const digest = await composeDigest(deps, connectionId)
+
     await postWebhook(webhook.url, digest.text, webhook.kind, deps.fetchImpl)
+
     return digest.warning
 }
 
@@ -175,7 +193,10 @@ export function startScheduler(
     const stop = new AbortController()
     let running: Promise<void> | undefined
     const timer = setInterval(() => {
-        if (running) return
+        if (running) {
+            return
+        }
+
         running = Sentry.withMonitor(
             SCHEDULER_MONITOR,
             () => runDueSchedules(deps, stop.signal),
@@ -189,7 +210,9 @@ export function startScheduler(
                 running = undefined
             })
     }, tickMs)
+
     timer.unref()
+
     return async () => {
         clearInterval(timer)
         stop.abort()
@@ -202,9 +225,11 @@ async function composeDigest(
     connectionId: string
 ): Promise<Digest> {
     const accounts = deps.store.accounts.list(connectionId)
+
     if (accounts.length === 0) {
         throw new ScheduleError('No account is linked.', 'schedule-no-account')
     }
+
     const results = await Promise.allSettled(
         accounts.map(async account => {
             const token = await deps.freshAccessToken(account, deps.now())
@@ -216,27 +241,38 @@ async function composeDigest(
                     deps.fetchImpl
                 ),
             })
+
             return toChatDigest(report)
         })
     )
     const failures: unknown[] = []
+
     results.forEach((result, index) => {
-        if (result.status === 'fulfilled') return
+        if (result.status === 'fulfilled') {
+            return
+        }
+
         failures.push(result.reason)
         logger.error(
             `schedule ${connectionId}: ${accountLabel(accounts, index)} could not be read: ${errorDetail(result.reason)}`
         )
     })
+
     if (failures.length === accounts.length) {
         const expired = failures.find(
             (error): error is AccountError => error instanceof AccountError
         )
-        if (expired) throw expired
+
+        if (expired) {
+            throw expired
+        }
+
         throw new ScheduleError(
             'No linked account could be read.',
             'schedule-accounts-unreadable'
         )
     }
+
     const sections = results.map(result =>
         result.status === 'fulfilled' ? result.value : UNREADABLE_ACCOUNT
     )
@@ -252,6 +288,7 @@ async function composeDigest(
     const warning = failures.length
         ? `${failures.length} of ${accounts.length} accounts could not be read.`
         : null
+
     return { text, warning }
 }
 
@@ -260,10 +297,18 @@ function describeDuration(ms: number): string {
 }
 
 function isTransient(error: unknown): boolean {
-    if (error instanceof AccountError) return false
-    if (error instanceof ScheduleError)
+    if (error instanceof AccountError) {
+        return false
+    }
+
+    if (error instanceof ScheduleError) {
         return error.code === 'schedule-accounts-unreadable'
-    if (error instanceof WebhookError) return error.retryable
+    }
+
+    if (error instanceof WebhookError) {
+        return error.retryable
+    }
+
     return true
 }
 
@@ -279,6 +324,7 @@ async function runSchedule(
     const { connectionId } = schedule
     const now = deps.now()
     let next: number
+
     try {
         next = nextRunAt(schedule, now)
     } catch (error) {
@@ -291,11 +337,13 @@ async function runSchedule(
             errorMessage(error),
             now + BROKEN_SCHEDULE_RETRY_MS
         )
+
         return
     }
 
     const due = schedule.dueAt ?? schedule.nextRunAt
     const deadlineMs = deps.scheduleDeadlineMs ?? SCHEDULE_DEADLINE_MS
+
     if (
         !deps.store.schedules.claim(
             connectionId,
@@ -306,16 +354,20 @@ async function runSchedule(
     ) {
         return
     }
+
     if (now - due > CATCH_UP_LIMIT_MS) {
         deps.store.schedules.markFailed(
             connectionId,
             `Skipped: the server was busy or down at the scheduled time and the run was over ${describeDuration(CATCH_UP_LIMIT_MS)} late.`,
             next
         )
+
         return
     }
+
     deps.store.connections.touch(connectionId, now)
     const deadline = AbortSignal.timeout(deadlineMs)
+
     try {
         const warning = await sendDigest(
             {
@@ -327,6 +379,7 @@ async function runSchedule(
             },
             connectionId
         )
+
         deps.store.schedules.markSent(connectionId, deps.now(), next, warning)
     } catch (error) {
         const reason = deadline.aborted
@@ -336,6 +389,7 @@ async function runSchedule(
               : errorMessage(error)
         const failedAt = deps.now()
         const retryAt = failedAt + Math.max(RETRY_MIN_DELAY_MS, failedAt - due)
+
         if (
             isTransient(error) &&
             retryAt - due <= CATCH_UP_LIMIT_MS - TICK_INTERVAL_MS
@@ -344,10 +398,16 @@ async function runSchedule(
                 `schedule ${connectionId} failed, retrying in ${String(Math.round((retryAt - failedAt) / 1000))} s: ${errorDetail(error)}`
             )
             deps.store.schedules.markFailed(connectionId, reason, retryAt, due)
+
             return
         }
+
         logger.error(`schedule ${connectionId} failed: ${errorDetail(error)}`)
-        if (isTransient(error)) report(error, connectionId)
+
+        if (isTransient(error)) {
+            report(error, connectionId)
+        }
+
         deps.store.schedules.markFailed(connectionId, reason, next)
     }
 }

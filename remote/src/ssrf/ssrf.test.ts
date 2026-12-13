@@ -103,12 +103,14 @@ describe('createGuardedLookup', () => {
         const single = await new Promise(resolve =>
             lookup('github.com', {}, (_error, address) => resolve(address))
         )
+
         expect(single).toBe('140.82.112.3')
         const all = await new Promise(resolve =>
             lookup('github.com', { all: true }, (_error, address) =>
                 resolve(address)
             )
         )
+
         expect(all).toEqual([{ address: '140.82.112.3', family: 4 }])
     })
 
@@ -120,6 +122,7 @@ describe('createGuardedLookup', () => {
         const error = await new Promise(resolve =>
             lookup('mixed.example.com', {}, failure => resolve(failure))
         )
+
         expect(error).toBeInstanceOf(HostError)
     })
 })
@@ -136,6 +139,7 @@ describe('createHostCheck', () => {
             privateCheck('a.example.com').catch((error: unknown) => error),
             missing('a.example.com').catch((error: unknown) => error),
         ])
+
         for (const refusal of refusals) {
             expect(refusal).toBeInstanceOf(HostError)
             expect(refusal).toMatchObject({
@@ -152,8 +156,10 @@ describe('createHostCheck', () => {
             } catch (error) {
                 return error instanceof HostError ? error.code : 'other'
             }
+
             return 'none'
         }
+
         expect(codeOf('http://git.example.com')).toBe('host-not-https')
         expect(codeOf('https://u:p@git.example.com')).toBe('host-credentials')
         expect(codeOf('git.example.com:22')).toBe('host-port')
@@ -166,6 +172,7 @@ describe('createGuardedFetch', () => {
         const guardedFetch = createGuardedFetch(
             createGuardedLookup(new Set(), resolvesTo('127.0.0.1'))
         )
+
         await expect(
             guardedFetch('https://rebind.example.com/api/v4/user')
         ).rejects.toThrow(/private or reserved/)
@@ -183,6 +190,7 @@ describe('createGuardedFetch', () => {
                 throw new Error('lookup should not run')
             })
         )
+
         await expect(guardedFetch(url)).rejects.toThrow(HostError)
     })
 })
@@ -198,24 +206,32 @@ describe('guardedRequestConfig and toFetchResponse', () => {
         server = Bun.serve({
             fetch(request) {
                 const path = new URL(request.url).pathname
+
                 if (path === '/sized') {
                     const total = Number(
                         new URL(request.url).searchParams.get('bytes')
                     )
                     let sent = 0
+
                     return new Response(
                         new ReadableStream({
                             pull(controller) {
                                 const size = Math.min(256 * 1024, total - sent)
-                                if (size <= 0) return controller.close()
+
+                                if (size <= 0) {
+                                    return controller.close()
+                                }
+
                                 sent += size
                                 controller.enqueue(new Uint8Array(size))
                             },
                         })
                     )
                 }
+
                 if (path === '/endless') {
                     produced = 0
+
                     return new Response(
                         new ReadableStream({
                             pull(controller) {
@@ -225,8 +241,10 @@ describe('guardedRequestConfig and toFetchResponse', () => {
                         })
                     )
                 }
-                if (path === '/empty')
+
+                if (path === '/empty') {
                     return new Response(null, { status: 204 })
+                }
 
                 const body = new ReadableStream({
                     async pull(controller) {
@@ -234,6 +252,7 @@ describe('guardedRequestConfig and toFetchResponse', () => {
                         controller.enqueue(new Uint8Array(1))
                     },
                 })
+
                 return new Response(body)
             },
             hostname: '127.0.0.1',
@@ -260,12 +279,14 @@ describe('guardedRequestConfig and toFetchResponse', () => {
             options.deadlineMs
         )
         const unguarded = { ...config }
+
         delete unguarded.beforeRedirect
         delete unguarded.lookup
         const response: AxiosResponse<Readable> = await axios.request({
             ...unguarded,
             url: `http://127.0.0.1:${server.port}${path}`,
         })
+
         return toFetchResponse(response, {
             downloads: options.downloads ?? pLimit(4),
             maxResponseBytes: options.maxResponseBytes ?? Infinity,
@@ -274,20 +295,24 @@ describe('guardedRequestConfig and toFetchResponse', () => {
 
     async function byteCount(response: Response): Promise<number> {
         let total = 0
+
         for await (const chunk of (response.body ??
             []) as AsyncIterable<Uint8Array>) {
             total += chunk.byteLength
         }
+
         return total
     }
 
     test('streams a body past the old 10 MiB cap, so a long log keeps its tail', async () => {
         const response = await send(`/sized?bytes=${12 * MIB}`)
+
         expect(await byteCount(response)).toBe(12 * MIB)
     })
 
     test('refuses a body past the cap without downloading it whole', async () => {
         const response = await send('/endless', { maxResponseBytes: MIB })
+
         await expect(response.arrayBuffer()).rejects.toThrow(/more than/)
         await Bun.sleep(50)
         expect(produced).toBeLessThan(16 * MIB)
@@ -295,6 +320,7 @@ describe('guardedRequestConfig and toFetchResponse', () => {
 
     test('gives a null-body status no body', async () => {
         const response = await send('/empty')
+
         expect(response.status).toBe(204)
         expect(response.body).toBeNull()
     })
@@ -304,13 +330,16 @@ describe('guardedRequestConfig and toFetchResponse', () => {
         const first = await send(`/sized?bytes=${MIB}`, { downloads })
         const second = await send(`/sized?bytes=${MIB}`, { downloads })
         const firstReader = first.body!.getReader()
+
         await firstReader.read()
 
         let secondDone = false
         const secondRead = byteCount(second).then(bytes => {
             secondDone = true
+
             return bytes
         })
+
         await Bun.sleep(100)
         expect(secondDone).toBe(false)
 
@@ -320,8 +349,10 @@ describe('guardedRequestConfig and toFetchResponse', () => {
 
     test('a body nobody reads holds no download slot', async () => {
         const downloads = pLimit(1)
+
         await send(`/sized?bytes=${MIB}`, { downloads })
         const read = await send(`/sized?bytes=${MIB}`, { downloads })
+
         expect(await byteCount(read)).toBe(MIB)
     })
 
@@ -330,11 +361,16 @@ describe('guardedRequestConfig and toFetchResponse', () => {
         maxBytes: number
     ): Promise<number> {
         let size = 0
+
         for await (const chunk of (response.body ??
             []) as AsyncIterable<Uint8Array>) {
             size += chunk.byteLength
-            if (size > maxBytes) throw new Error(`more than ${maxBytes}`)
+
+            if (size > maxBytes) {
+                throw new Error(`more than ${maxBytes}`)
+            }
         }
+
         return size
     }
 
@@ -347,6 +383,7 @@ describe('guardedRequestConfig and toFetchResponse', () => {
         expect(downloads.activeCount).toBe(0)
 
         const next = await send(`/sized?bytes=${MIB}`, { downloads })
+
         expect(await readCapped(next, 2 * MIB)).toBe(MIB)
         await Bun.sleep(0)
         expect(downloads.activeCount).toBe(0)
@@ -359,6 +396,7 @@ describe('guardedRequestConfig and toFetchResponse', () => {
             downloads,
             init: { signal: controller.signal },
         })
+
         setTimeout(() => controller.abort(), 30)
 
         await expect(readCapped(response, MIB)).rejects.toThrow()
@@ -369,6 +407,7 @@ describe('guardedRequestConfig and toFetchResponse', () => {
     test('ends a response that trickles past the total deadline', async () => {
         const started = Date.now()
         const response = await send('/trickle', { deadlineMs: 150 })
+
         await expect(response.arrayBuffer()).rejects.toThrow()
         expect(Date.now() - started).toBeLessThan(2_000)
     })
@@ -378,6 +417,7 @@ describe('guardedRequestConfig and toFetchResponse', () => {
         const response = await send('/trickle', {
             init: { signal: controller.signal },
         })
+
         setTimeout(() => controller.abort(), 50)
         await expect(response.arrayBuffer()).rejects.toThrow()
     })
@@ -390,6 +430,7 @@ describe('createGuardedFetch signal', () => {
             looked = true
             callback(null, [{ address: '140.82.112.3', family: 4 }])
         })
+
         await expect(
             guardedFetch('https://git.example.com/', {
                 signal: AbortSignal.abort(),
