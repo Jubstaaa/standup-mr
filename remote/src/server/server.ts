@@ -11,7 +11,6 @@ import {
 } from '@modelcontextprotocol/server'
 import { sentry } from '@sentry/hono/bun'
 import { Hono } from 'hono'
-import { rateLimiter } from 'hono-rate-limiter'
 import { bodyLimit } from 'hono/body-limit'
 import { secureHeaders } from 'hono/secure-headers'
 import { fileURLToPath } from 'node:url'
@@ -31,7 +30,6 @@ import { renderLandingPage } from '../connect/connect-page'
 import { errorMessage } from '../errors/errors'
 import { logger } from '../logger/logger'
 import { renderPrivacyPage, renderSupportPage } from '../pages/pages'
-import { clientKey } from '../rate-limit/rate-limit'
 import {
     blockedSet,
     createGuardedFetch,
@@ -46,7 +44,6 @@ import {
     ICON_CACHE_SECONDS,
     ICON_ROUTES,
     MCP_BODY_LIMIT_BYTES,
-    MCP_CALLS_PER_MINUTE,
 } from './server.constants'
 
 const ASSETS_DIR = fileURLToPath(new URL('../../../assets/', import.meta.url))
@@ -220,16 +217,8 @@ function mountMcp(app: Hono, { auth, mcpUrl, services, store }: McpMount) {
         { resource: mcpUrl.href }
     )
 
-    app.post(
-        '/mcp',
-        rateLimiter({
-            keyGenerator: clientKey,
-            limit: MCP_CALLS_PER_MINUTE,
-            standardHeaders: 'draft-7',
-            windowMs: 60_000,
-        }),
-        bodyLimit({ maxSize: MCP_BODY_LIMIT_BYTES }),
-        c => serve(c.req.raw)
+    app.post('/mcp', bodyLimit({ maxSize: MCP_BODY_LIMIT_BYTES }), c =>
+        serve(c.req.raw)
     )
     app.all('/mcp', c =>
         c.json(
