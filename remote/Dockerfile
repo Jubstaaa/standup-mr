@@ -10,8 +10,8 @@ CMD ["bun", "run", "dev"]
 
 FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18
 
-ARG APT_REFRESH=unset
-RUN echo "apt refresh ${APT_REFRESH}" \
+ARG RELEASE_ID
+RUN echo "apt refresh ${RELEASE_ID}" \
     && apt-get update \
     && apt-get -y --no-install-recommends upgrade \
     && rm -rf /var/lib/apt/lists/*
@@ -37,7 +37,6 @@ ENV DATABASE_PATH=/data/standup.db
 RUN mkdir -p /data && chown bun:bun /data
 USER bun
 
-ARG RELEASE_ID
 ENV SENTRY_RELEASE=$RELEASE_ID
 
 EXPOSE 3000
