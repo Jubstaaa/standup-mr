@@ -7,7 +7,6 @@
             "exclude-paths": [
                 ".devcontainer",
                 ".github",
-                ".hadolint.yaml",
                 ".kamal",
                 "compose.yaml",
                 "config",

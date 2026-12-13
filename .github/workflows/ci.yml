@@ -16,73 +16,44 @@ env:
 
 jobs:
     gate:
-        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@e5963ff3911168bec6cac1e7734a4e5e5279c1fa # v7.1.2
+        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@3637da86f307e3f85c1d91160aa8217009eaea10 # v8.0.3
         with:
             node-version-file: .node-version
+            hadolint-preset: http
             scripts: |
                 size
 
     image:
         needs: gate
-        if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
-        runs-on: ubuntu-latest
-        timeout-minutes: 20
+        if: ${{ github.event_name == 'pull_request' }}
         permissions:
             contents: read
             packages: write
             id-token: write
             attestations: write
-        env:
-            PUSH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: Jubstaaa/deploy-actions/.github/workflows/image.yml@3637da86f307e3f85c1d91160aa8217009eaea10 # v8.0.3
+        with:
+            image: ghcr.io/jubstaaa/standup-mr-remote
+            file: remote/Dockerfile
+            push: true
+
+    image-smoke:
+        needs: image
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            packages: read
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-            - if: env.PUSH == 'true'
-              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+            - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
               with:
                   registry: ghcr.io
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
-            - id: tree
-              if: env.PUSH == 'true'
-              uses: Jubstaaa/deploy-actions/image-tag@e5963ff3911168bec6cac1e7734a4e5e5279c1fa # v7.1.2
-              with:
-                  image: ${{ env.IMAGE }}
-              env:
-                  GH_TOKEN: ${{ github.token }}
-            - id: tag
-              env:
-                  TREE_TAG: ${{ steps.tree.outputs.tag }}
-              run: echo "tag=${TREE_TAG:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-            - if: steps.tree.outputs.found != 'true'
-              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-            - name: Date for the daily OS package refresh
-              if: steps.tree.outputs.found != 'true'
-              id: day
-              run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
-            - name: Build
-              if: steps.tree.outputs.found != 'true'
-              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-              with:
-                  context: .
-                  file: remote/Dockerfile
-                  load: true
-                  push: false
-                  tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
-                  build-args: |
-                      APT_REFRESH=${{ steps.day.outputs.date }}
-                      RELEASE_ID=${{ steps.tag.outputs.tag }}
-                  cache-from: type=gha
-                  cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
-            - if: steps.tree.outputs.found != 'true'
-              uses: Jubstaaa/deploy-actions/image-scan@e5963ff3911168bec6cac1e7734a4e5e5279c1fa # v7.1.2
-              with:
-                  image: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
             - name: Start the image as config/deploy.yml runs it
-              if: steps.tree.outputs.found != 'true'
               env:
-                  IMAGE_REF: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+                  IMAGE_REF: ${{ env.IMAGE }}:${{ needs.image.outputs.tag }}
                   DATA_DIR: ${{ runner.temp }}/data
                   SECRETS: ${{ runner.temp }}/app.env
               run: |
@@ -105,7 +76,6 @@ jobs:
                   curl --fail --silent --show-error --retry 60 --retry-delay 2 --retry-all-errors \
                       --max-time 5 http://127.0.0.1:3007/health > /dev/null
             - name: Smoke test
-              if: steps.tree.outputs.found != 'true'
               run: |
                   base=http://127.0.0.1:3007
                   curl -fsS "$base/health" | grep -q '"ok":true'
@@ -117,29 +87,12 @@ jobs:
             - name: Logs
               if: failure()
               run: docker logs standup-mr
-            - id: push
-              if: steps.tree.outputs.found != 'true' && env.PUSH == 'true'
-              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-              with:
-                  context: .
-                  file: remote/Dockerfile
-                  push: true
-                  tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
-                  build-args: |
-                      APT_REFRESH=${{ steps.day.outputs.date }}
-                      RELEASE_ID=${{ steps.tag.outputs.tag }}
-                  cache-from: type=gha
-            - if: steps.push.outputs.digest
-              uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-              with:
-                  subject-name: ${{ env.IMAGE }}
-                  subject-digest: ${{ steps.push.outputs.digest }}
 
     smoke:
         if: ${{ github.event_name == 'pull_request' }}
         permissions:
             contents: read
-        uses: Jubstaaa/deploy-actions/.github/workflows/playwright-smoke.yml@e5963ff3911168bec6cac1e7734a4e5e5279c1fa # v7.1.2
+        uses: Jubstaaa/deploy-actions/.github/workflows/playwright-smoke.yml@3637da86f307e3f85c1d91160aa8217009eaea10 # v8.0.3
         with:
             start-command: env PORT=3000 PUBLIC_URL=http://localhost:3000 DATABASE_PATH=/tmp/standup-smoke.db ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= BETTER_AUTH_SECRET=smoke-placeholder-not-a-secret-000000 bun remote/src/index.ts
             base-urls: http://localhost:3000
@@ -150,11 +103,11 @@ jobs:
 
     check:
         if: always()
-        needs: [gate, image, smoke]
+        needs: [gate, image, image-smoke, smoke]
         runs-on: ubuntu-latest
         timeout-minutes: 5
         steps:
             - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
               with:
-                  allowed-skips: image, smoke
+                  allowed-skips: image, image-smoke, smoke
                   jobs: ${{ toJSON(needs) }}
