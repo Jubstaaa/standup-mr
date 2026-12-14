@@ -89,7 +89,7 @@
         "zod": "^4.6.6"
     },
     "devDependencies": {
-        "@jubstaa/config": "^5.2.0",
+        "@jubstaa/config": "^5.3.0",
         "@modelcontextprotocol/client": "^2.4.0",
         "@size-limit/file": "^14.3.0",
         "@types/bun": "^1.0.0",
