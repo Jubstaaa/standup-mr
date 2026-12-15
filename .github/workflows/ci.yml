@@ -16,7 +16,7 @@ env:
 
 jobs:
     gate:
-        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@a45ec983421971cba000a62cf962ff59fa11caf2 # v8.6.1
+        uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@b7a6d8b26f675b07da03f95e3c875e1e47a9e3ab # v8.7.0
         with:
             node-version-file: .node-version
             hadolint-preset: http
@@ -31,7 +31,7 @@ jobs:
             packages: write
             id-token: write
             attestations: write
-        uses: Jubstaaa/deploy-actions/.github/workflows/image.yml@a45ec983421971cba000a62cf962ff59fa11caf2 # v8.6.1
+        uses: Jubstaaa/deploy-actions/.github/workflows/image.yml@b7a6d8b26f675b07da03f95e3c875e1e47a9e3ab # v8.7.0
         with:
             image: ghcr.io/jubstaaa/standup-mr-remote
             file: remote/Dockerfile
@@ -92,7 +92,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         permissions:
             contents: read
-        uses: Jubstaaa/deploy-actions/.github/workflows/playwright-smoke.yml@a45ec983421971cba000a62cf962ff59fa11caf2 # v8.6.1
+        uses: Jubstaaa/deploy-actions/.github/workflows/playwright-smoke.yml@b7a6d8b26f675b07da03f95e3c875e1e47a9e3ab # v8.7.0
         with:
             start-command: env PORT=3000 PUBLIC_URL=http://localhost:3000 DATABASE_PATH=/tmp/standup-smoke.db ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= BETTER_AUTH_SECRET=smoke-placeholder-not-a-secret-000000 bun remote/src/index.ts
             base-urls: http://localhost:3000
