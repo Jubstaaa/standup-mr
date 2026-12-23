@@ -6,6 +6,7 @@ const SESSION_INTEGRATIONS = new Set(['Http.Server', 'ProcessSession'])
 
 export const sentryOptions: Parameters<typeof sentry>[1] = {
     ...sharedSentryOptions,
+    tracesSampleRate: 0.2,
     integrations: integrations =>
         integrations.filter(({ name }) => !SESSION_INTEGRATIONS.has(name)),
 }
