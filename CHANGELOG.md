@@ -4,6 +4,13 @@ All notable changes to standup-mr are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.6](https://github.com/Jubstaaa/standup-mr/compare/v2.1.5...v2.1.6) (2027-01-02)
+
+
+### Bug Fixes
+
+* leave the formatting of the gemini manifest to release-please ([#229](https://github.com/Jubstaaa/standup-mr/issues/229)) ([4c746b2](https://github.com/Jubstaaa/standup-mr/commit/4c746b2ab7cb98f217eaab200d06fde2a5223ecb))
+
 ## [2.1.5](https://github.com/Jubstaaa/standup-mr/compare/v2.1.4...v2.1.5) (2027-01-02)
 
 
