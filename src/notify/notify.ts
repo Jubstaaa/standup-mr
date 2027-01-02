@@ -11,7 +11,7 @@ interface WebhookEndpoint {
     path: RegExp
 }
 
-export class WebhookError extends Error {
+class WebhookError extends Error {
     readonly retryable: boolean
 
     constructor(readonly status: number) {

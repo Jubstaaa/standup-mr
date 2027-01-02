@@ -19,22 +19,6 @@ pipeline is red, it opens the job log and tells you **why**.
 | Failed pipeline                               | ✗                | error lines from the job trace or the Actions job log |
 | Self-hosted (GitLab CE/EE, GitHub Enterprise) | varies           | first class                                           |
 
-## Architecture
-
-```mermaid
-flowchart LR
-    cli[CLI core: fetch, post, instructions] --> providers[GitLab and GitHub APIs]
-    providers --> trace[Failed job logs]
-    mcp[Local MCP server, stdio] --> cli
-    remote[Hosted MCP server remote/] --> cli
-    remote --> auth[Better Auth OAuth]
-    remote --> db[(Encrypted connections)]
-    skill[Claude Code plugin skill] --> mcp
-    cli --> chat[Slack, Discord, Google Chat webhooks]
-```
-
-One core in `src/` reads merge request state and failed job logs and returns JSON; every surface is a thin layer over it. The CLI talks to the APIs through `@octokit/rest` and `@gitbeaker/core`, with `p-retry` and `p-map` around them; the local MCP server adds the MCP SDK and `zod`; the hosted server in `remote/` adds sign-in and encrypted storage of each user's provider tokens. Writing the note itself is the model's job, in the MCP prompt or the Claude Code skill.
-
 ## Getting started
 
 Node 22 or newer. The CLI core (`fetch`, `post`, `instructions`) loads
@@ -88,68 +72,6 @@ npx standup-mr fetch --markdown | npx standup-mr post --slack "$SLACK_WEBHOOK_UR
 
 ## Usage
 
-### Hosted connector
-
-No token, no config file — sign in instead. The hosted server speaks the
-standard MCP OAuth flow, so any assistant that supports remote MCP servers can
-use it: add the URL, and a browser page opens where you sign in.
-
-```
-https://standup.ilkerbalcilar.com/mcp
-```
-
-[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=standup&config=eyJ1cmwiOiJodHRwczovL3N0YW5kdXAuaWxrZXJiYWxjaWxhci5jb20vbWNwIn0%3D)
-[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_standup-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=standup&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fstandup.ilkerbalcilar.com%2Fmcp%22%7D)
-
-| Assistant                            | How                                                                                                                  |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| **claude.ai** (web, mobile, Desktop) | Settings → Connectors → Add custom connector → paste the URL → Connect                                               |
-| **Claude Code**                      | `claude mcp add --scope user --transport http standup https://standup.ilkerbalcilar.com/mcp`, then `/mcp` to sign in |
-| **Cursor**                           | The button above, or `"standup": { "url": "https://standup.ilkerbalcilar.com/mcp" }` in `~/.cursor/mcp.json`         |
-| **VS Code** (Copilot)                | The button above, or `"standup": { "type": "http", "url": "https://standup.ilkerbalcilar.com/mcp" }` in `mcp.json`   |
-| **Gemini CLI**                       | `gemini extensions install https://github.com/Jubstaaa/standup-mr`, then `/mcp auth standup`                         |
-| **Codex CLI**                        | `codex mcp add standup --url https://standup.ilkerbalcilar.com/mcp`, then `codex mcp login standup`                  |
-| **ChatGPT**                          | With developer mode on: Settings → Apps → Create → paste the URL, OAuth                                              |
-
-claude.ai and Claude Code are tested end to end; the others use the same
-standard flow. If one of them doesn't sign in, please
-[open an issue](https://github.com/Jubstaaa/standup-mr/issues).
-
-On the sign-in page you link the accounts the note should read:
-
-- **GitHub** — sign in through the standup-mr GitHub App. It only sees the
-  repositories it is installed on, so install it on your org too; if the org
-  won't approve it, add github.com with a fine-grained token instead.
-- **gitlab.com** — sign in with GitLab.
-- **Your company's GitLab or GitHub Enterprise** — type the host. The page
-  shows the exact redirect URI and scopes for an OAuth application on your
-  host; you paste its ID and secret and sign in with it. The application is
-  kept for your connection only, so register your own rather than sharing a
-  colleague's. A read-only token works too.
-- **Chat webhook** _(optional)_ — Slack, Discord or Google Chat, so your assistant
-  can post the finished note when you ask it to.
-
-Link as many as you like — say, GitHub for side projects and your company's
-GitLab for work — then ask for "my standup" or "my work standup". With
-several accounts linked, the assistant asks which one you mean.
-
-Added in an assistant with a mobile app — Claude or ChatGPT — it works from
-your phone too: ask for your standup on the way to the meeting.
-
-**What is stored.** Your provider tokens, webhook URL and, for a self-hosted
-host, your OAuth application's ID and secret, encrypted with AES-256-GCM, and
-only to read your merge requests and post your note. The access tokens your
-assistant holds are stored as hashes. Disconnecting deletes all of it;
-connections unused for 30 days are deleted. One exception for now: self-hosted
-OAuth applications registered before per-connection apps were introduced are
-also kept in the old shared table, so a rollback still works, until the next
-release removes it. The server is
-the code in [`remote/`](remote/).
-
-**When to use the local server instead.** A GitLab behind a VPN or on a
-private network is out of reach of a hosted server. Run the stdio server
-below on your own machine — the token never leaves it.
-
 ### Local MCP server and Claude Code plugin
 
 The Claude Code plugin ships the note-writing playbook as the `standup` skill:
@@ -160,6 +82,8 @@ The Claude Code plugin ships the note-writing playbook as the `standup` skill:
 ```
 
 Then type `/standup`. Updates come with `/plugin marketplace update standup-mr`.
+
+For Gemini CLI, `gemini extensions install https://github.com/Jubstaaa/standup-mr` adds the same server.
 
 The local MCP server serves the same tools to Claude Desktop, Cursor, Codex and any client that runs a local process; its configuration, the three tools and how `post_standup_note` sends a note are in [`mcp/README.md`](mcp/README.md). Outside MCP, the note-writing rules are on stdout:
 
@@ -227,8 +151,7 @@ Since 1.0.0 the CLI commands and flags, the JSON that `fetch` and
 environment variables follow [semantic versioning](https://semver.org/): a
 change that would break an existing setup waits for a major release. New
 fields in the JSON may appear in minor releases, so read it by name rather
-than by position. The hosted server at `standup.ilkerbalcilar.com` is
-updated continuously and is not tied to the npm version.
+than by position.
 
 ### Known limits
 
@@ -249,31 +172,20 @@ updated continuously and is not tied to the npm version.
 
 ## Development
 
-Requires Docker only. The hosted server needs two local secrets to boot; generate them once:
+Needs the Node version in `.node-version` and the Bun version in `packageManager`.
 
 ```bash
-cp remote/.env.example remote/.env
-# in remote/.env: PUBLIC_URL=http://localhost:3007, and ENCRYPTION_KEY and BETTER_AUTH_SECRET from `openssl rand -base64 32`
-docker compose up --watch
+bun install
+bun run verify
 ```
 
-This installs the dependencies inside the container and runs the hosted server from `remote/` with `bun --watch` on http://localhost:3007; saving a file restarts it, and changing `package.json`, `remote/package.json` or `bun.lock` restarts the container. The SQLite database lives in the `data` volume. Signing in needs the GitHub or GitLab OAuth application entries in `remote/.env`. The first run also installs the lefthook hooks of [`@jubstaa/config`](https://github.com/Jubstaaa/configs), which run in the container: ESLint and Prettier on the staged files before each commit, and `verify`, `audit` and alint before each push. If they are missing, install them with `docker compose run --rm dev bunx lefthook install`. CI runs the same checks plus actionlint, zizmor, hadolint and Trivy; run the `verify` script by hand before a large change with:
-
-```bash
-docker compose run --rm dev bun run verify
-```
-
-The hosted server's tables are declared in `remote/src/store/schema.ts`. After changing it, run `docker compose run --rm dev bun run --cwd remote db:generate` and commit the new file in `remote/drizzle/`; the server applies pending migrations when it starts.
+`bun install` also installs the git hooks of [`@jubstaa/config`](https://github.com/Jubstaaa/configs).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Deployment
 
-release-please opens the release pull request; merging it publishes the package to npm. A push to `main` that touches `remote/`, `src/`, `skills/`, `config/` or the lockfile runs `deploy.yml`: CI runs again for that commit and reuses the image the pull request built and tested (the build-once tag of the commit's tree, verified by its provenance attestation), or builds, smoke-tests and pushes it when the merged tree is new; then the reusable `kamal-deploy` workflow of [deploy-actions](https://github.com/Jubstaaa/deploy-actions) releases it on the droplet with [Kamal](https://kamal-deploy.org) (`config/deploy.yml`), snapshotting the SQLite database first and restoring it if the release fails; to roll back, run it with an older commit SHA as `version`, adding `restore-snapshot` across a migration.
-
-To run your own hosted server, copy `remote/.env.example` to `remote/.env` and fill it in before `docker compose -f remote/docker-compose.yml up -d`: `PUBLIC_URL` is the origin your assistant sees, `ENCRYPTION_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`) that encrypts every stored token (losing it means every user reconnects), `BETTER_AUTH_SECRET` is another random value of at least 32 characters that signs the sign-in flow ([Better Auth](https://www.better-auth.com) is the OAuth server), `SENTRY_DSN` optionally sends server errors to Sentry or a Sentry-compatible tracker, `BLOCKED_ADDRESSES` lists extra comma-separated addresses or CIDR ranges a self-hosted host must not resolve to, the GitHub and GitLab entries are your OAuth applications, and `IMAGE_TAG` is the full SHA of a `main` commit that deployed (its image is tagged with it).
-
-The server limits only token form attempts itself; the request rate of `POST /mcp` is limited in front of it. The hosted instance does that at Cloudflare (20 POST requests per 10 seconds per address), so give your own server a rate limit in its proxy.
+release-please opens the release pull request; merging it publishes the package to npm and `server.json` to the MCP registry. A published npm version cannot be replaced, so roll back by publishing a fix; see [CONTRIBUTING.md](CONTRIBUTING.md#bad-release).
 
 ## License
 

@@ -1,5 +1,5 @@
 {
-    "path": ["src", "mcp", "remote/src"],
+    "path": ["src", "mcp"],
     "format": ["typescript"],
     "minTokens": 60,
     "threshold": 1,

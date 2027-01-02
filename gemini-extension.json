@@ -5,10 +5,8 @@
     "contextFileName": "GEMINI.md",
     "mcpServers": {
         "standup": {
-            "httpUrl": "https://standup.ilkerbalcilar.com/mcp",
-            "oauth": {
-                "enabled": true
-            }
+            "command": "npx",
+            "args": ["-y", "standup-mr", "mcp"]
         }
     }
 }

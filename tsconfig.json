@@ -7,7 +7,6 @@
         "noEmit": true,
         "outDir": "dist",
         "paths": {
-            "@remote/*": ["./remote/src/*"],
             "@standup/*": ["./src/*"]
         },
         "target": "ES2022",
@@ -21,8 +20,6 @@
         "tsup.config.ts",
         "vitest.config.ts",
         "src",
-        "remote/drizzle.config.ts",
-        "remote/src",
         "scripts"
     ]
 }

@@ -4,16 +4,7 @@
     "packages": {
         ".": {
             "release-type": "node",
-            "exclude-paths": [
-                ".devcontainer",
-                ".github",
-                ".kamal",
-                "compose.yaml",
-                "config",
-                "lefthook.yml",
-                "remote",
-                "renovate.json"
-            ],
+            "exclude-paths": [".github", "lefthook.yml", "renovate.json"],
             "extra-files": [
                 {
                     "type": "json",

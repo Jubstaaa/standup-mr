@@ -1,6 +1,0 @@
-{
-    "name": "standup-mr",
-    "dockerComposeFile": "../compose.yaml",
-    "service": "dev",
-    "workspaceFolder": "/app"
-}
