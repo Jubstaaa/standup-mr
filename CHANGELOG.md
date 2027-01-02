@@ -4,6 +4,13 @@ All notable changes to standup-mr are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.4](https://github.com/Jubstaaa/standup-mr/compare/v2.1.3...v2.1.4) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** update dependency hono to v5 ([#213](https://github.com/Jubstaaa/standup-mr/issues/213)) ([a7bd956](https://github.com/Jubstaaa/standup-mr/commit/a7bd95649dd3f4cc3ee2e3c835e99fbe76bdf3af))
+
 ## [2.1.3](https://github.com/Jubstaaa/standup-mr/compare/v2.1.2...v2.1.3) (2026-12-13)
 
 
