@@ -24,12 +24,12 @@
       ]
     }
   ],
-  "version": "2.1.4",
+  "version": "2.1.5",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "standup-mr",
-      "version": "2.1.4",
+      "version": "2.1.5",
       "transport": {
         "type": "stdio"
       },

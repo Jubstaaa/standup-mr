@@ -4,6 +4,13 @@ All notable changes to standup-mr are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.5](https://github.com/Jubstaaa/standup-mr/compare/v2.1.4...v2.1.5) (2027-01-02)
+
+
+### Bug Fixes
+
+* remove the hosted server ([#225](https://github.com/Jubstaaa/standup-mr/issues/225)) ([45fb804](https://github.com/Jubstaaa/standup-mr/commit/45fb804a2e8cfe544fa071fbf548571893bf1d7a))
+
 ## [2.1.4](https://github.com/Jubstaaa/standup-mr/compare/v2.1.3...v2.1.4) (2027-01-02)
 
 
