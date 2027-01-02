@@ -51,19 +51,19 @@ Documentation improvements are always welcome!
 1. Fork the repository
 2. Clone your fork: `git clone https://github.com/YOUR_USERNAME/standup-mr.git`
 3. Create a branch: `git checkout -b feature/your-feature-name`
-4. Start the dev container (Docker is the only requirement): `docker compose up --watch`
+4. Install the dependencies: `bun install`
 
 #### Development Setup
 
-Every command runs in the `dev` container; see Development in the [README](README.md).
+The toolchain runs on the host; see Development in the [README](README.md).
 
 ```bash
 # Format, lint, typecheck, test (time-zone cases included), knip, jscpd, depcruise, build
-docker compose run --rm dev bun run verify
+bun run verify
 
 # One check at a time
-docker compose run --rm dev bun run test
-docker compose run --rm dev bun run typecheck
+bun run test
+bun run typecheck
 ```
 
 #### Development Workflow
@@ -81,12 +81,10 @@ docker compose run --rm dev bun run typecheck
     - No comments in source unless logic is genuinely non-obvious
     - `src/` imports no runtime dependencies - the CLI core loads nothing
       but Node built-ins. `src/mcp/` uses `@modelcontextprotocol/server` and `zod`
-      (regular dependencies of the package). `remote/` is a separate
-      workspace with its own dependencies and never ships to npm
+      (regular dependencies of the package)
     - Kebab-case file names
-    - `bun run depcruise` enforces the boundaries between them: `src/`
-      never imports `remote/`, the core never imports `src/mcp/`, `remote/`
-      reaches the core only through `src/remote-api.ts`, shipped code
+    - `bun run depcruise` enforces the boundaries between them: the core
+      never imports `src/mcp/`, shipped code
       uses no Bun-only module or dev dependency, and cycles or orphan modules
       fail the check
 
@@ -172,10 +170,8 @@ src/mcp/
 ├── tools.ts              # Tool and prompt definitions for the stdio server
 └── server.ts             # stdio MCP server entrypoint
 
-src/remote-api.ts         # The only part of src/ that remote/ may import
 mcp/README.md             # Documentation for the MCP server
 
-remote/                   # Hosted MCP server (Hono, Better Auth, SQLite), deployed as a container
 skills/standup/           # Claude Code skill (note-writing playbook)
 ```
 
@@ -190,8 +186,7 @@ skills/standup/           # Claude Code skill (note-writing playbook)
 
 ### Testing
 
-Using vitest, run under the Bun runtime (`bun --bun vitest`) because the
-remote server uses `bun:sqlite` and `Bun.serve`. Add tests for new features, and prefer testing behavior
+Using vitest, run under the Bun runtime (`bun --bun vitest`). Add tests for new features, and prefer testing behavior
 through the public function/CLI surface rather than internals. When you add a
 test for existing but uncovered behavior, mutate the code to confirm the test
 actually fails without the behavior, then restore it - a test that stays green
@@ -210,13 +205,10 @@ either way isn't covering anything.
 
 1. Update `README.md` / `mcp/README.md` / `skills/standup/SKILL.md` if needed
 2. Run the local check list above; CI's `check` job must be green
-3. Changes under `remote/` also build and smoke-test the server image; the
-   `Deploy` workflow releases that same image from `main` after merge (see "Deploying and rolling
-   back the hosted server")
-4. Title the pull request as a Conventional Commit (`feat:`, `fix:` …); release-please writes `CHANGELOG.md` from it
-5. Request review from maintainers
-6. Address any feedback
-7. Merge once approved!
+3. Title the pull request as a Conventional Commit (`feat:`, `fix:` …); release-please writes `CHANGELOG.md` from it
+4. Request review from maintainers
+5. Address any feedback
+6. Merge once approved!
 
 ## Releasing (maintainers)
 
@@ -277,33 +269,6 @@ fix is always a new version.
 The MCP registry entry cannot be deleted, only superseded by the next version.
 The GitHub release can be edited or deleted. The tag stays: the ruleset
 blocks retagging by design.
-
-## Deploying and rolling back the hosted server
-
-The `Deploy` workflow runs on every push to `main` that touches the server. It
-runs CI for that commit, reuses the image the pull request built (or builds it
-when none matches the commit's tree), and Kamal releases it, one deploy at a
-time per droplet, through the `production` environment
-(which admits only `main`). Before the release it snapshots the SQLite
-database; if the new container never turns healthy it stops the app, restores
-that snapshot and rolls back to the previous release, because the new one may
-already have migrated the database. A
-failed deploy opens or updates a "Production deploy failed" issue labelled
-`deploy-failure`; the next successful deploy closes it.
-
-To roll back to an earlier release, dispatch the workflow from `main` with that
-release's full 40-character commit SHA:
-
-    gh workflow run deploy.yml --ref main -f version=<sha>
-
-If a schema migration ran since that release, also pass
-`-f restore-snapshot=true`. The server then starts on the newest database
-snapshot taken while that release ran, and every write since is discarded.
-Additive migrations (a new column, table or index) do not need it: the
-previous image ignores what it does not read. Migrations live in
-`remote/drizzle/`. Releases before the switch to Drizzle need
-`restore-snapshot=true`, since `0001_drop_legacy_runner` removed the schema
-version and the `instances` table they read.
 
 ## Commit Message Format
 

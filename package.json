@@ -59,14 +59,10 @@
         "CHANGELOG.md",
         "LICENSE"
     ],
-    "workspaces": [
-        "remote"
-    ],
     "scripts": {
         "audit": "bun audit --audit-level=high",
         "build": "tsup",
-        "depcruise": "depcruise src mcp remote/src --config .dependency-cruiser.ts --output-type err-long",
-        "dev": "bun --watch remote/src/index.ts",
+        "depcruise": "depcruise src mcp --config .dependency-cruiser.ts --output-type err-long",
         "format": "prettier . --write",
         "format:check": "prettier . --check",
         "jscpd": "jscpd",

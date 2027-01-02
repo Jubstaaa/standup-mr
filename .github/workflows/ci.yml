@@ -11,103 +11,20 @@ concurrency:
     group: ci-${{ github.workflow }}-${{ github.ref }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-    IMAGE: ghcr.io/jubstaaa/standup-mr-remote
-
 jobs:
     gate:
         uses: Jubstaaa/deploy-actions/.github/workflows/quality-gate.yml@be327071b260208ac5b3a3db4d747dfda4cbb86c # v8.11.0
         with:
             node-version-file: .node-version
-            hadolint-preset: http
             scripts: |
                 size
 
-    image:
-        needs: gate
-        if: ${{ github.event_name == 'pull_request' }}
-        permissions:
-            contents: read
-            packages: write
-            id-token: write
-            attestations: write
-        uses: Jubstaaa/deploy-actions/.github/workflows/image.yml@be327071b260208ac5b3a3db4d747dfda4cbb86c # v8.11.0
-        with:
-            image: ghcr.io/jubstaaa/standup-mr-remote
-            file: remote/Dockerfile
-            push: true
-
-    image-smoke:
-        needs: image
-        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-        runs-on: ubuntu-latest
-        timeout-minutes: 10
-        permissions:
-            contents: read
-            packages: read
-        steps:
-            - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-              with:
-                  registry: ghcr.io
-                  username: ${{ github.actor }}
-                  password: ${{ secrets.GITHUB_TOKEN }}
-            - name: Start the image as config/deploy.yml runs it
-              env:
-                  IMAGE_REF: ${{ env.IMAGE }}:${{ needs.image.outputs.tag }}
-                  DATA_DIR: ${{ runner.temp }}/data
-                  SECRETS: ${{ runner.temp }}/app.env
-              run: |
-                  mkdir -p "$DATA_DIR" && sudo chown 1000:1000 "$DATA_DIR"
-                  {
-                      echo "PUBLIC_URL=http://127.0.0.1:3007"
-                      echo "ENCRYPTION_KEY=$(openssl rand -base64 32)"
-                      echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
-                  } > "$SECRETS"
-                  sudo chown 1000 "$SECRETS"
-                  sudo chmod 400 "$SECRETS"
-                  docker run -d --name standup-mr \
-                      --publish 127.0.0.1:3007:3000 \
-                      --memory 192m --pids-limit 128 --cap-drop ALL \
-                      --read-only --tmpfs /tmp \
-                      --security-opt no-new-privileges:true \
-                      --volume "$DATA_DIR:/data" \
-                      --volume "$SECRETS:/run/secrets/app.env:ro" \
-                      "$IMAGE_REF"
-                  curl --fail --silent --show-error --retry 60 --retry-delay 2 --retry-all-errors \
-                      --max-time 5 http://127.0.0.1:3007/health > /dev/null
-            - name: Smoke test
-              run: |
-                  base=http://127.0.0.1:3007
-                  curl -fsS "$base/health" | grep -q '"ok":true'
-                  curl -fsS "$base/" | grep -q '<title>'
-                  curl -fsS "$base/.well-known/oauth-authorization-server" | grep -q '"issuer"'
-                  curl -fsS -o /dev/null "$base/icon.png"
-                  status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/mcp")
-                  [ "$status" = 401 ] || { echo "::error::POST /mcp without a token answered $status, expected 401"; exit 1; }
-            - name: Logs
-              if: failure()
-              run: docker logs standup-mr
-
-    smoke:
-        if: ${{ github.event_name == 'pull_request' }}
-        permissions:
-            contents: read
-        uses: Jubstaaa/deploy-actions/.github/workflows/playwright-smoke.yml@be327071b260208ac5b3a3db4d747dfda4cbb86c # v8.11.0
-        with:
-            start-command: env PORT=3000 PUBLIC_URL=http://localhost:3000 DATABASE_PATH=/tmp/standup-smoke.db ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= BETTER_AUTH_SECRET=smoke-placeholder-not-a-secret-000000 bun remote/src/index.ts
-            base-urls: http://localhost:3000
-            paths: |
-                /
-                /privacy
-                /support
-
     check:
         if: always()
-        needs: [gate, image, image-smoke, smoke]
+        needs: [gate]
         runs-on: ubuntu-latest
         timeout-minutes: 5
         steps:
             - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
               with:
-                  allowed-skips: image, image-smoke, smoke
                   jobs: ${{ toJSON(needs) }}

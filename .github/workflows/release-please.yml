@@ -14,11 +14,6 @@ concurrency:
 jobs:
     ci:
         uses: ./.github/workflows/ci.yml
-        permissions:
-            contents: read
-            packages: write
-            id-token: write
-            attestations: write
 
     release-please:
         needs: ci

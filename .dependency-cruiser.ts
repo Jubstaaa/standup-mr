@@ -18,15 +18,6 @@ const config: IConfiguration = {
 
         {
             comment:
-                'src/ ships to npm and must not pull in the remote server.',
-
-            from: { path: '^src/', pathNot: TEST_ONLY },
-            name: 'package-not-to-server',
-            severity: 'error',
-            to: { path: '^remote/' },
-        },
-        {
-            comment:
                 'src/ is the core library; the stdio MCP server in src/mcp/ builds on it, not the reverse.',
 
             from: { path: '^src/(?!mcp/)', pathNot: '^src/cli/cli[.]ts$' },
@@ -36,18 +27,6 @@ const config: IConfiguration = {
         },
         {
             comment:
-                'remote/ consumes the core only through src/remote-api.ts, so a change in core internals shows up in one reviewed file.',
-            from: { path: '^remote/src/' },
-            name: 'remote-only-through-core-api',
-            severity: 'error',
-            to: {
-                path: '^src/',
-                pathNot: ['^src/remote-api[.]ts$', TEST_ONLY],
-            },
-        },
-
-        {
-            comment:
                 'src/ runs on Node (engines.node); Bun-only modules break npm users.',
             from: { path: '^src/', pathNot: TEST_ONLY },
             name: 'no-bun-runtime-in-package',
@@ -55,7 +34,7 @@ const config: IConfiguration = {
             to: { path: '^(bun|bun:[a-z]+)$' },
         },
         {
-            from: { path: '^(src|remote/src)/', pathNot: TEST_ONLY },
+            from: { path: '^src/', pathNot: TEST_ONLY },
             name: 'not-to-dev-dep',
             severity: 'error',
             to: {

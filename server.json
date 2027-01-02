@@ -3,7 +3,7 @@
   "name": "io.github.Jubstaaa/standup-mr",
   "title": "Standup Mr",
   "description": "Standup notes from merge request state, with the failed job's error lines.",
-  "websiteUrl": "https://standup.ilkerbalcilar.com",
+  "websiteUrl": "https://github.com/Jubstaaa/standup-mr",
   "repository": {
     "url": "https://github.com/Jubstaaa/standup-mr",
     "source": "github"
@@ -72,12 +72,6 @@
           "isSecret": true
         }
       ]
-    }
-  ],
-  "remotes": [
-    {
-      "type": "streamable-http",
-      "url": "https://standup.ilkerbalcilar.com/mcp"
     }
   ]
 }

@@ -5,8 +5,8 @@ Exposes three tools — `get_standup_data`, `get_note_instructions` and
 the same JSON as `standup fetch`.
 
 This is the local, stdio server: it runs on your machine and reads tokens from
-its environment. On claude.ai (web or mobile), use the hosted connector instead
-— see the [hosted connector](../README.md#hosted-connector-any-ai-assistant).
+its environment. It does not run on claude.ai web or mobile, which only accept
+remote servers.
 
 ## Configure
 
