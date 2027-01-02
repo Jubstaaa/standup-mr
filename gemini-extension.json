@@ -1,12 +1,16 @@
 {
     "name": "standup-mr",
-    "version": "2.1.4",
+    "version": "2.1.5",
     "description": "Standup notes from GitLab or GitHub merge request state, with the error lines from a failed pipeline's job log.",
     "contextFileName": "GEMINI.md",
     "mcpServers": {
         "standup": {
             "command": "npx",
-            "args": ["-y", "standup-mr", "mcp"]
+            "args": [
+                "-y",
+                "standup-mr",
+                "mcp"
+            ]
         }
     }
 }
